@@ -36,7 +36,8 @@ export const AuthProvider = ({ children }) => {
           social_instagram: '',
           social_youtube: '',
           mayordomo_name: '',
-          calendar_url: ''
+          calendar_url: '',
+          show_devotional_streak: true
         })
       }
     } catch (err) {

@@ -45,6 +45,7 @@ export default function Admin() {
 
   // 2. Datos de Miembros y Catastro
   const [profiles, setProfiles] = useState([])
+  const [deletingUserId, setDeletingUserId] = useState(null)
   const [celulas, setCelulas] = useState([])
   const [ministerios, setMinisterios] = useState([])
   const [searchTerm, setSearchTerm] = useState('')
@@ -132,7 +133,8 @@ export default function Admin() {
     social_instagram: '',
     social_youtube: '',
     mayordomo_name: '',
-    calendar_url: ''
+    calendar_url: '',
+    show_devotional_streak: true
   })
   const [uploadingLogo, setUploadingLogo] = useState(false)
 
@@ -587,6 +589,64 @@ export default function Admin() {
     } catch (err) {
       console.error(err)
       setErrorMessage(err.message || 'Error al actualizar el rol de usuario.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleDeleteUser = async (profile) => {
+    if (profile.id === user.id || profile.rol === 'pastor_admin') return
+    const confirmed = window.confirm(
+      `¿Eliminar permanentemente la cuenta de ${profile.nombre} (${profile.email})? También se eliminarán sus datos asociados. Esta acción no se puede deshacer.`
+    )
+    if (!confirmed) return
+
+    setDeletingUserId(profile.id)
+    setErrorMessage('')
+    setSuccessMessage('')
+    try {
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw sessionError
+      if (!session?.access_token) throw new Error('Tu sesión expiró. Inicia sesión nuevamente.')
+
+      const response = await fetch('/api/delete-user', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ userId: profile.id })
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'No se pudo eliminar la cuenta.')
+
+      setProfiles((previous) => previous.filter((item) => item.id !== profile.id))
+      if (selectedUser?.id === profile.id) setSelectedUser(null)
+      setSuccessMessage(`Se eliminó la cuenta de ${profile.nombre}.`)
+    } catch (err) {
+      console.error('Error deleting user:', err)
+      setErrorMessage(err.message || 'No se pudo eliminar la cuenta.')
+    } finally {
+      setDeletingUserId(null)
+    }
+  }
+
+  const handleToggleDevotionalStreak = async () => {
+    const showDevotionalStreak = settingsForm.show_devotional_streak !== false
+    setLoading(true)
+    setErrorMessage('')
+    setSuccessMessage('')
+    try {
+      const { error } = await supabase
+        .from('church_settings')
+        .upsert({ id: 1, ...settingsForm, show_devotional_streak: !showDevotionalStreak })
+      if (error) throw error
+      setSettingsForm((previous) => ({ ...previous, show_devotional_streak: !showDevotionalStreak }))
+      await fetchSettings()
+      setSuccessMessage(`Racha devocional ${showDevotionalStreak ? 'desactivada' : 'activada'}.`)
+    } catch (err) {
+      console.error('Error updating devotional streak setting:', err)
+      setErrorMessage('No se pudo actualizar la configuración de la racha devocional.')
     } finally {
       setLoading(false)
     }
@@ -1430,7 +1490,9 @@ export default function Admin() {
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-2">
             {[
               { id: 'devocional', label: 'Devocional', icon: BookOpen },
-              { id: 'reporte_devocionales', label: 'Reporte Devo.', icon: Flame },
+              ...(churchSettings?.show_devotional_streak === false
+                ? []
+                : [{ id: 'reporte_devocionales', label: 'Reporte Devo.', icon: Flame }]),
               { id: 'recursos', label: 'Recursos', icon: FileText },
               { id: 'crm', label: 'CRM Pastoral', icon: UserCheck },
               { id: 'usuarios', label: 'Usuarios', icon: Users },
@@ -3461,6 +3523,7 @@ export default function Admin() {
                   <th className="p-4">Email</th>
                   <th className="p-4">Adscripción</th>
                   <th className="p-4 text-right">Rol y Privilegios</th>
+                  <th className="p-4 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-850/40">
@@ -3469,7 +3532,7 @@ export default function Admin() {
                   p.email.toLowerCase().includes(userSearchTerm.toLowerCase())
                 ).length === 0 ? (
                   <tr>
-                    <td colSpan="4" className="p-8 text-center text-slate-500 italic">
+                    <td colSpan="5" className="p-8 text-center text-slate-500 italic">
                       No se encontraron usuarios coincidentes.
                     </td>
                   </tr>
@@ -3506,6 +3569,22 @@ export default function Admin() {
                         </select>
                         {p.id === user.id && (
                           <span className="block text-[9px] text-slate-500 font-semibold uppercase mt-1">Tú (Actual)</span>
+                        )}
+                      </td>
+                      <td className="p-4 text-right">
+                        {p.id !== user.id && p.rol !== 'pastor_admin' && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(p)}
+                            disabled={deletingUserId === p.id}
+                            title={`Eliminar cuenta de ${p.nombre}`}
+                            aria-label={`Eliminar cuenta de ${p.nombre}`}
+                            className="inline-flex items-center justify-center rounded-lg p-2 text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                          >
+                            {deletingUserId === p.id
+                              ? <Loader className="w-4 h-4 animate-spin" />
+                              : <Trash2 className="w-4 h-4" />}
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -3584,6 +3663,34 @@ export default function Admin() {
                   </div>
                 )
               })}
+            </div>
+          </div>
+
+          <div className="pt-6 border-t border-slate-200 dark:border-slate-800">
+            <div className="p-4 sm:p-5 bg-slate-50/80 dark:bg-slate-900/40 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h4 className="font-bold text-xs text-slate-800 dark:text-slate-200">Racha devocional</h4>
+                <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
+                  Muestra u oculta la racha y su reporte pastoral. Los registros existentes se conservan.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settingsForm.show_devotional_streak !== false}
+                onClick={handleToggleDevotionalStreak}
+                disabled={loading}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                  settingsForm.show_devotional_streak !== false ? 'bg-emerald-600' : 'bg-slate-400 dark:bg-slate-700'
+                }`}
+              >
+                <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
+                  settingsForm.show_devotional_streak !== false ? 'translate-x-6' : 'translate-x-1'
+                }`} />
+                <span className="sr-only">
+                  {settingsForm.show_devotional_streak !== false ? 'Desactivar racha devocional' : 'Activar racha devocional'}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -3875,7 +3982,7 @@ export default function Admin() {
       )}
 
       {/* 11. REPORTE DEVOCIONALES */}
-      {activeTab === 'reporte_devocionales' && (
+      {activeTab === 'reporte_devocionales' && churchSettings?.show_devotional_streak !== false && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="flex items-center justify-between">
             <div>
