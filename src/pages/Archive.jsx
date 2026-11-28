@@ -239,6 +239,14 @@ export default function Archive() {
                                 {journalEntry.oracion_personal}
                               </p>
                             </div>
+                            {journalEntry.accion_personal && (
+                              <div>
+                                <span className="text-slate-500 font-semibold block mb-0.5">4. Acción de hoy:</span>
+                                <p className="text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-950/40 p-2.5 rounded-lg border border-slate-200 dark:border-slate-850">
+                                  {journalEntry.accion_personal}
+                                </p>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <p className="text-slate-500 text-xs italic text-center py-4">
