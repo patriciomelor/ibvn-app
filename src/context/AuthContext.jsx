@@ -239,6 +239,7 @@ export const AuthProvider = ({ children }) => {
       email: emailVal,
       password: passVal,
       options: {
+        emailRedirectTo: `${window.location.origin}/login`,
         data: {
           nombre: nomVal,
           tel: telVal,
@@ -254,6 +255,23 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (email, password) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw error
+    return data
+  }
+
+  const sendMagicLink = async (email) => {
+    const { data, error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/login` }
+    })
+    if (error) throw error
+    return data
+  }
+
+  const resetPassword = async (email) => {
+    const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`
+    })
     if (error) throw error
     return data
   }
@@ -284,8 +302,10 @@ export const AuthProvider = ({ children }) => {
     profile,
     loading,
     login,
+    sendMagicLink,
     register,
     logout,
+    resetPassword,
     updateProfile: updateProfileData,
     rol: profile?.rol || (user ? 'visita' : 'invitado'),
     isPastorAdmin: profile?.rol === 'pastor_admin',
@@ -296,7 +316,6 @@ export const AuthProvider = ({ children }) => {
     refreshVisibility: fetchVisibility,
     churchSettings,
     fetchSettings,
-    resetPassword: () => { },
     refreshProfile: () => user && fetchProfile(user.id)
   }
 

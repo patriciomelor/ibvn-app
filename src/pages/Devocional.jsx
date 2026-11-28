@@ -689,10 +689,9 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                         <input
                           type="text"
                           value={journal[key]}
-                          onChange={(e) => setJournal({ ...journal, [key]: e.target.value })}
-                          placeholder={user ? `Motivo de gratitud ${num}...` : 'Inicia sesión para registrar tu gratitud diaria'}
-                          disabled={!user}
-                          className="flex-1 bg-white dark:bg-slate-950/70 border-b border-dashed border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#e07a2c] transition-colors"
+                          onChange={(e) => setJournal((previous) => ({ ...previous, [key]: e.target.value }))}
+                          placeholder={`Escribe tu motivo de gratitud ${num}...`}
+                          className="flex-1 min-w-0 bg-white dark:bg-slate-950/70 border-b border-dashed border-slate-300 dark:border-slate-700 px-2.5 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#e07a2c] transition-colors"
                         />
                       </div>
                     )
