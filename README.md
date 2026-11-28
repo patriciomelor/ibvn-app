@@ -85,6 +85,17 @@ npm run dev
 ```
 La aplicación estará disponible en `http://localhost:5173`.
 
+### Enlaces de autenticación
+
+En Supabase, configura **Authentication → URL Configuration** con el dominio publicado de la app como `Site URL` y agrega como `Redirect URLs`:
+
+- `https://<dominio-de-la-app>/login`
+- `https://<dominio-de-la-app>/reset-password`
+- `http://localhost:5173/login`
+- `http://localhost:5173/reset-password`
+
+Los enlaces mágicos y de registro vuelven a `/login`; la recuperación de contraseña vuelve a `/reset-password`.
+
 ---
 
 ## 🗄️ Base de Datos (Supabase)

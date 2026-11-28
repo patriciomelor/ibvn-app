@@ -9,13 +9,16 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
-  const { login, churchSettings } = useAuth()
+  const [emailAction, setEmailAction] = useState('')
+  const { login, sendMagicLink, resetPassword, churchSettings } = useAuth()
   const navigate = useNavigate()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setMessage('')
     setLoading(true)
 
     try {
@@ -26,6 +29,31 @@ export default function Login() {
       setError('Credenciales inválidas. Verifica tu correo y contraseña.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleEmailAction = async (action) => {
+    setError('')
+    setMessage('')
+    setEmailAction(action)
+
+    try {
+      if (!email.trim()) {
+        throw new Error('Ingresa tu correo electrónico primero.')
+      }
+
+      if (action === 'magic') {
+        await sendMagicLink(email)
+        setMessage('Te enviamos un enlace para iniciar sesión. Revisa tu correo.')
+      } else {
+        await resetPassword(email)
+        setMessage('Te enviamos un enlace para restablecer tu contraseña. Revisa tu correo.')
+      }
+    } catch (err) {
+      console.error(err)
+      setError(err.message || 'No se pudo enviar el correo. Inténtalo de nuevo.')
+    } finally {
+      setEmailAction('')
     }
   }
 
@@ -57,6 +85,12 @@ export default function Login() {
           <div className="glass-rose flex items-start space-x-2 p-4 rounded-xl text-rose-300 text-sm mb-6 animate-fade-in">
             <ShieldAlert className="w-5 h-5 shrink-0 text-rose-400" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {message && (
+          <div className="glass-emerald p-4 rounded-xl text-emerald-700 dark:text-emerald-300 text-sm mb-6">
+            {message}
           </div>
         )}
 
@@ -108,12 +142,31 @@ export default function Login() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || Boolean(emailAction)}
             className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl shadow-lg shadow-indigo-950/50 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none text-sm font-display"
           >
             {loading ? 'Iniciando Sesión...' : 'Iniciar Sesión'}
           </button>
         </form>
+
+        <div className="mt-5 flex flex-col items-center gap-3 text-xs">
+          <button
+            type="button"
+            onClick={() => handleEmailAction('magic')}
+            disabled={loading || Boolean(emailAction)}
+            className="text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50"
+          >
+            {emailAction === 'magic' ? 'Enviando enlace...' : 'Iniciar sesión con enlace mágico'}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleEmailAction('recovery')}
+            disabled={loading || Boolean(emailAction)}
+            className="text-slate-500 dark:text-slate-400 hover:underline disabled:opacity-50"
+          >
+            {emailAction === 'recovery' ? 'Enviando enlace...' : '¿Olvidaste tu contraseña?'}
+          </button>
+        </div>
 
         <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400">
           ¿No tienes una cuenta?{' '}
