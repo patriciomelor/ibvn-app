@@ -119,6 +119,7 @@ export default function Devocional() {
     gratitud_2: '',
     gratitud_3: '',
     oracion_personal: '',
+    accion_personal: '',
     accion_completada: false,
     apreciacion: '',
     cambios: ''
@@ -245,6 +246,7 @@ export default function Devocional() {
         gratitud_2: '',
         gratitud_3: '',
         oracion_personal: '',
+        accion_personal: '',
         accion_completada: false,
         apreciacion: '',
         cambios: ''
@@ -270,6 +272,7 @@ export default function Devocional() {
       gratitud_2: g2,
       gratitud_3: g3,
       oracion_personal: entry.oracion_personal || '',
+      accion_personal: entry.accion_personal || '',
       accion_completada: !!entry.accion_completada || (entry.cambios?.includes('Acción') || false),
       apreciacion: entry.apreciacion || '',
       cambios: entry.cambios || ''
@@ -339,6 +342,7 @@ export default function Devocional() {
         p_gratitud_1: journal.gratitud_1,
         p_gratitud_2: journal.gratitud_2,
         p_gratitud_3: journal.gratitud_3,
+        p_accion_personal: journal.accion_personal,
         p_accion_completada: journal.accion_completada
       })
 
@@ -735,6 +739,14 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                 </div>
 
                 <div className="pt-1">
+                  <input
+                    type="text"
+                    value={journal.accion_personal}
+                    onChange={(e) => setJournal({ ...journal, accion_personal: e.target.value })}
+                    placeholder={user ? "Escribe tu acción concreta para hoy..." : "Inicia sesión para registrar tu acción"}
+                    disabled={!user}
+                    className="w-full mb-3 bg-white dark:bg-slate-950/70 border border-[#d6e8db] dark:border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#15803d]"
+                  />
                   <label className="flex items-center gap-3 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -848,7 +860,7 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                   ) : (
                     <>
                       <Save className="w-4 h-4 text-emerald-300" />
-                      <span>Guardar Reflexión & Racha</span>
+                      <span>{showDevotionalStreak ? 'Guardar Reflexión & Racha' : 'Guardar Reflexión'}</span>
                     </>
                   )}
                 </button>

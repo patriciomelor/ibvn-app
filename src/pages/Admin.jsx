@@ -642,6 +642,9 @@ export default function Admin() {
         .upsert({ id: 1, ...settingsForm, show_devotional_streak: !showDevotionalStreak })
       if (error) throw error
       setSettingsForm((previous) => ({ ...previous, show_devotional_streak: !showDevotionalStreak }))
+      if (showDevotionalStreak) {
+        setActiveTab((previous) => previous === 'reporte_devocionales' ? 'configuracion' : previous)
+      }
       await fetchSettings()
       setSuccessMessage(`Racha devocional ${showDevotionalStreak ? 'desactivada' : 'activada'}.`)
     } catch (err) {
@@ -1490,7 +1493,7 @@ export default function Admin() {
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-2">
             {[
               { id: 'devocional', label: 'Devocional', icon: BookOpen },
-              ...(churchSettings?.show_devotional_streak === false
+              ...(settingsForm.show_devotional_streak === false
                 ? []
                 : [{ id: 'reporte_devocionales', label: 'Reporte Devo.', icon: Flame }]),
               { id: 'recursos', label: 'Recursos', icon: FileText },
@@ -3671,7 +3674,7 @@ export default function Admin() {
               <div className="space-y-1">
                 <h4 className="font-bold text-xs text-slate-800 dark:text-slate-200">Racha devocional</h4>
                 <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
-                  Muestra u oculta la racha y su reporte pastoral. Los registros existentes se conservan.
+                  Muestra u oculta la racha, puntos y reporte pastoral. Los registros existentes se conservan.
                 </p>
               </div>
               <button
@@ -3982,7 +3985,7 @@ export default function Admin() {
       )}
 
       {/* 11. REPORTE DEVOCIONALES */}
-      {activeTab === 'reporte_devocionales' && churchSettings?.show_devotional_streak !== false && (
+      {activeTab === 'reporte_devocionales' && settingsForm.show_devotional_streak !== false && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="flex items-center justify-between">
             <div>
