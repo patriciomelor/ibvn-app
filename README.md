@@ -96,6 +96,10 @@ En Supabase, configura **Authentication → URL Configuration** con el dominio p
 
 Los enlaces mágicos y de registro vuelven a `/login`; la recuperación de contraseña vuelve a `/reset-password`.
 
+### Ajustes pastorales y eliminación de usuarios
+
+Ejecuta `database/supabase_migration_mvp14_racha_y_eliminacion_usuarios.sql` en Supabase para habilitar el ajuste de visualización de la racha. Para eliminar usuarios desde el panel pastoral, configura `SUPABASE_SERVICE_ROLE_KEY` en las variables de entorno del servidor de Vercel; nunca la expongas como una variable `VITE_`.
+
 ---
 
 ## 🗄️ Base de Datos (Supabase)

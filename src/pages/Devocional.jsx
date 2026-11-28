@@ -102,7 +102,8 @@ const TreeIllustration = ({ className = "w-48 h-48 mx-auto" }) => (
 )
 
 export default function Devocional() {
-  const { user } = useAuth()
+  const { user, churchSettings } = useAuth()
+  const showDevotionalStreak = churchSettings?.show_devotional_streak !== false
   const navigate = useNavigate()
 
   // Estados de devocionales de la semana
@@ -463,7 +464,7 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
 
         {/* Rachas, Puntos y Botones de Acción */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {user && (
+          {user && showDevotionalStreak && (
             <div className="flex items-center space-x-2 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-200/80 dark:border-amber-900/50 shadow-2xs">
               <Flame className="w-4 h-4 text-amber-500 fill-amber-500" />
               <span>Racha: {userStats.racha_actual} d</span>
@@ -782,7 +783,11 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
             {saveSuccess && (
               <div className="flex items-center space-x-2 p-3.5 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 text-xs font-semibold">
                 <CheckCircle className="w-4 h-4 shrink-0 text-emerald-500" />
-                <span>¡Reflexión guardada con éxito! Tu racha devocional se ha actualizado. 🔥</span>
+                <span>
+                  {showDevotionalStreak
+                    ? '¡Reflexión guardada con éxito! Tu racha devocional se ha actualizado. 🔥'
+                    : '¡Reflexión guardada con éxito!'}
+                </span>
               </div>
             )}
 
@@ -793,7 +798,7 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                   Diario Devocional Privado
                 </h4>
                 <p className="text-slate-500 dark:text-slate-400 text-xs leading-relaxed max-w-md mx-auto">
-                  Inicia sesión para guardar tus motivos de gratitud, notas de oración y llevar tu racha espiritual.
+                  Inicia sesión para guardar tus motivos de gratitud y notas de oración.
                 </p>
                 <button
                   onClick={() => navigate('/login')}
