@@ -95,6 +95,13 @@ export default async function handler(req, res) {
   const tel = typeof payload.tel === 'string' ? payload.tel.trim() : ''
   const whatsappOptin = payload.whatsappOptin === true
   const whatsappOptinDate = whatsappOptin ? new Date().toISOString() : null
+  const privacyConsent = payload.privacyConsent === true
+  const isAdultOrAuthorized = payload.isAdultOrAuthorized === true
+  const privacyPolicyVersion =
+    typeof payload.privacyPolicyVersion === 'string' && payload.privacyPolicyVersion.trim()
+      ? payload.privacyPolicyVersion.trim().slice(0, 40)
+      : '2026-12-v1'
+  const privacyConsentDate = privacyConsent ? new Date().toISOString() : null
 
   if (!nombre || nombre.length > 120) {
     return res.status(400).json({ error: 'Ingresa tu nombre completo.' })
@@ -107,6 +114,11 @@ export default async function handler(req, res) {
   }
   if (password.length < 6 || password.length > 128) {
     return res.status(400).json({ error: 'La contraseña debe tener entre 6 y 128 caracteres.' })
+  }
+  if (!privacyConsent || !isAdultOrAuthorized) {
+    return res.status(400).json({
+      error: 'Debes autorizar la Política de Privacidad (Ley N° 21.719) y declarar mayoría de 14 años o autorización de tu representante legal.'
+    })
   }
 
   try {
@@ -121,6 +133,10 @@ export default async function handler(req, res) {
         tel,
         whatsapp_optin: whatsappOptin,
         whatsapp_optin_date: whatsappOptinDate,
+        privacy_consent: privacyConsent,
+        privacy_consent_date: privacyConsentDate,
+        privacy_policy_version: privacyPolicyVersion,
+        is_adult_or_authorized: isAdultOrAuthorized,
         rol: 'visita'
       }
     })
@@ -138,24 +154,37 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'No se pudo completar la creación de la cuenta.' })
     }
 
-    // Sincronizar perfil y registro espiritual como respaldo si el trigger SQL está desactualizado
+    // Sincronizar perfil y consentimientos (con respaldo si la migración mvp16 aún no fue ejecutada)
+    const baseProfileRow = {
+      id: createdUser.id,
+      email,
+      nombre,
+      tel,
+      whatsapp_optin: whatsappOptin,
+      whatsapp_optin_date: whatsappOptinDate,
+      rol: 'visita'
+    }
+
     const { error: profileError } = await adminClient
       .from('profiles')
       .upsert(
         {
-          id: createdUser.id,
-          email,
-          nombre,
-          tel,
-          whatsapp_optin: whatsappOptin,
-          whatsapp_optin_date: whatsappOptinDate,
-          rol: 'visita'
+          ...baseProfileRow,
+          privacy_consent: privacyConsent,
+          privacy_consent_date: privacyConsentDate,
+          privacy_policy_version: privacyPolicyVersion,
+          is_adult_or_authorized: isAdultOrAuthorized
         },
         { onConflict: 'id' }
       )
 
     if (profileError) {
-      console.warn('No se pudo sincronizar profiles tras createUser:', profileError.message)
+      const { error: fallbackProfileError } = await adminClient
+        .from('profiles')
+        .upsert(baseProfileRow, { onConflict: 'id' })
+      if (fallbackProfileError) {
+        console.warn('No se pudo sincronizar profiles tras createUser:', fallbackProfileError.message)
+      }
     }
 
     const { error: spiritualError } = await adminClient

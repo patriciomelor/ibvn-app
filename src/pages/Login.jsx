@@ -169,11 +169,18 @@ export default function Login() {
           </button>
         </div>
 
-        <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400">
-          ¿No tienes una cuenta?{' '}
-          <Link to="/register" className="text-indigo-400 hover:text-indigo-300 font-semibold transition-colors">
-            Regístrate aquí
-          </Link>
+        <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400 space-y-2">
+          <div>
+            ¿No tienes una cuenta?{' '}
+            <Link to="/register" className="text-indigo-500 hover:underline font-semibold transition-colors">
+              Regístrate aquí
+            </Link>
+          </div>
+          <div className="text-xs">
+            <Link to="/privacidad" className="text-slate-500 dark:text-slate-400 hover:text-indigo-500 hover:underline">
+              Política de Privacidad y Protección de Datos (Ley N° 21.719)
+            </Link>
+          </div>
         </div>
       </div>
     </div>

@@ -1393,6 +1393,11 @@ export default function Admin() {
   const handleExportCSV = () => {
     if (profiles.length === 0) return
 
+    const confirmedExport = window.confirm(
+      'Aviso Ley N° 21.719 (Chile): Este archivo contiene datos personales, teléfonos (fonos) y direcciones de miembros. Su uso es estrictamente pastoral e interno; está prohibido compartirlo con terceros. ¿Confirmas la exportación?'
+    )
+    if (!confirmedExport) return
+
     const headers = [
       'Nombre',
       'Email',
@@ -1402,24 +1407,28 @@ export default function Admin() {
       'Cargo',
       'Celula',
       'Ministerio',
+      'Consentimiento Privacidad',
+      'Opt-in WhatsApp',
       'Fecha Registro'
     ]
 
     const rows = profiles.map((p) => [
-      p.nombre,
-      p.email,
+      p.nombre || '',
+      p.email || '',
       p.tel || '',
       p.direccion || '',
-      p.rol,
+      p.rol || '',
       p.cargo || 'Miembro',
       p.celulas?.nombre || 'Ninguna',
       p.ministerios?.nombre || 'Ninguno',
+      p.privacy_consent ? 'Sí' : 'Pendiente',
+      p.whatsapp_optin ? 'Sí' : 'No',
       new Date(p.created_at).toLocaleDateString('es-CL')
     ])
 
     const csvContent =
       'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(','), ...rows.map(e => e.map(val => `"${val.replace(/"/g, '""')}"`).join(','))].join('\n')
+      [headers.join(','), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))].join('\n')
 
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')

@@ -227,6 +227,9 @@ export const AuthProvider = ({ children }) => {
     let nomVal = nombre
     let telVal = tel
     let whatsappOptinVal = whatsappOptin
+    let privacyConsentVal = false
+    let isAdultOrAuthorizedVal = false
+    let privacyPolicyVersionVal = '2026-12-v1'
 
     if (typeof emailOrObj === 'object' && emailOrObj !== null) {
       emailVal = emailOrObj.email
@@ -234,6 +237,9 @@ export const AuthProvider = ({ children }) => {
       nomVal = emailOrObj.nombre
       telVal = emailOrObj.tel
       whatsappOptinVal = emailOrObj.whatsappOptin || false
+      privacyConsentVal = emailOrObj.privacyConsent === true
+      isAdultOrAuthorizedVal = emailOrObj.isAdultOrAuthorized === true
+      privacyPolicyVersionVal = emailOrObj.privacyPolicyVersion || '2026-12-v1'
     }
 
     const normalizedEmail = String(emailVal || '').trim().toLowerCase()
@@ -249,7 +255,10 @@ export const AuthProvider = ({ children }) => {
         password: passVal,
         nombre: normalizedNombre,
         tel: normalizedTel,
-        whatsappOptin: optin
+        whatsappOptin: optin,
+        privacyConsent: privacyConsentVal,
+        isAdultOrAuthorized: isAdultOrAuthorizedVal,
+        privacyPolicyVersion: privacyPolicyVersionVal
       })
     })
 
@@ -260,6 +269,7 @@ export const AuthProvider = ({ children }) => {
     // En desarrollo local con Vite sin `vercel dev`, /api/register no está montado y devuelve HTML/404.
     if (import.meta.env.DEV && !isJson) {
       console.warn('Endpoint /api/register no disponible en Vite local; usando fallback supabase.auth.signUp.')
+      const nowIso = new Date().toISOString()
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,
         password: passVal,
@@ -269,7 +279,11 @@ export const AuthProvider = ({ children }) => {
             nombre: normalizedNombre,
             tel: normalizedTel,
             whatsapp_optin: optin,
-            whatsapp_optin_date: optin ? new Date().toISOString() : null,
+            whatsapp_optin_date: optin ? nowIso : null,
+            privacy_consent: privacyConsentVal,
+            privacy_consent_date: privacyConsentVal ? nowIso : null,
+            privacy_policy_version: privacyPolicyVersionVal,
+            is_adult_or_authorized: isAdultOrAuthorizedVal,
             rol: 'visita'
           }
         }
