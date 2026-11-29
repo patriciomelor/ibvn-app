@@ -8,12 +8,17 @@
   --text-muted: #475569;     /* Slate 600 - readable contrast in light mode */
   --text-secondary: #334155; /* Slate 700 - readable labels in light mode */
   --text-light: #1e293b;     /* Slate 800 - high contrast subheadings in light mode */
+  --palette-bg: #eef2f7;
+  --palette-card: #ffffff;
+  --palette-text: #0f172a;
+  --palette-accent: #4f46e5;
+  --palette-border: #cbd5e1;
 }
 
 .dark {
   --text-muted: #94a3b8;     /* Slate 400 */
-  --text-secondary: #64748b; /* Slate 500 */
-  --text-light: #cbd5e1;     /* Slate 300 */
+  --text-secondary: #cbd5e1; /* Slate 300 */
+  --text-light: #e2e8f0;     /* Slate 200 */
 }
 
 @theme {
@@ -37,134 +42,302 @@
 
 @layer base {
   body {
-    @apply font-sans bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen transition-colors duration-200;
+    @apply font-sans antialiased min-h-screen transition-colors duration-200;
+    background-color: var(--palette-bg);
+    color: var(--palette-text);
   }
 }
 
 /* ==========================================================================
-   PALETAS DE COLORES (ESTILO EDITOR DE CÓDIGO)
+   PALETAS DE COLORES FORTALECIDAS (OVERRIDES REALES SOBRE TAILWIND V4)
+   Sobrescribe fondos, tarjetas, bordes, textos y acentos en TODA la app.
    ========================================================================== */
 
-/* 1. Sepia Lectura (Light) */
-[data-palette="light-sepia"] {
-  --text-muted: #78716c;
-  --text-secondary: #57534e;
-  --text-light: #44403c;
+/* 1. Nieve Clásico (Light Estándar) */
+[data-palette="light-classic"] {
+  --palette-bg: #eef2f7;
+  --palette-card: #ffffff;
+  --palette-text: #0f172a;
+  --palette-accent: #4f46e5;
+  --palette-border: #cbd5e1;
+
+  --text-muted: #475569;
+  --text-secondary: #334155;
+  --text-light: #1e293b;
+
+  --color-white: #ffffff;
+  --color-slate-50: #eef2f7;
+  --color-slate-100: #e2e8f0;
+  --color-slate-200: #cbd5e1;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+
+  --color-indigo-50: #eef2ff;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-200: #c7d2fe;
+  --color-indigo-300: #818cf8;
+  --color-indigo-400: #4f46e5;
+  --color-indigo-500: #4f46e5;
+  --color-indigo-600: #4338ca;
+  --color-indigo-700: #3730a3;
+  --color-indigo-800: #312e81;
+  --color-indigo-900: #1e1b4b;
+  --color-indigo-950: #17153b;
 }
-[data-palette="light-sepia"] body {
-  background-color: #fbf7ee !important;
-  color: #292524 !important;
+
+/* 2. Sepia Lectura (Light Cálido) */
+[data-palette="light-sepia"] {
+  --palette-bg: #efe4cf;
+  --palette-card: #fcf7ec;
+  --palette-text: #2c2015;
+  --palette-accent: #b45309;
+  --palette-border: #d6c19c;
+
+  --text-muted: #6b5640;
+  --text-secondary: #52402d;
+  --text-light: #3b2d1f;
+
+  /* Superficies cálidas en lugar de blanco frío/slate */
+  --color-white: #fcf7ec;
+  --color-slate-50: #efe4cf;
+  --color-slate-100: #e7d8bc;
+  --color-slate-200: #d6c19c;
+  --color-slate-600: #52402d;
+  --color-slate-700: #3b2d1f;
+  --color-slate-800: #2c2015;
+  --color-slate-900: #23180f;
+  --color-slate-950: #181009;
+
+  /* Acento Ámbar / Terracota cálido */
+  --color-indigo-50: #fffbeb;
+  --color-indigo-100: #fef3c7;
+  --color-indigo-200: #fde68a;
+  --color-indigo-300: #d97706;
+  --color-indigo-400: #b45309;
+  --color-indigo-500: #b45309;
+  --color-indigo-600: #92400e;
+  --color-indigo-700: #78350f;
+  --color-indigo-800: #662d0c;
+  --color-indigo-900: #451a03;
+  --color-indigo-950: #2e1102;
 }
 [data-palette="light-sepia"] .glass {
-  background: rgba(244, 236, 216, 0.85) !important;
-  border-color: rgba(215, 204, 180, 0.6) !important;
+  background: rgba(252, 247, 236, 0.92) !important;
+  border-color: #d6c19c !important;
+  box-shadow: 0 8px 24px -12px rgba(74, 52, 24, 0.16);
 }
 
-/* 2. Alto Contraste Claro (Light) */
+/* 3. Alto Contraste Claro (Light AAA) */
 [data-palette="light-contrast"] {
-  --text-muted: #334155;
-  --text-secondary: #1e293b;
+  --palette-bg: #ffffff;
+  --palette-card: #f1f5f9;
+  --palette-text: #000000;
+  --palette-accent: #1d4ed8;
+  --palette-border: #0f172a;
+
+  --text-muted: #1e293b;
+  --text-secondary: #0f172a;
   --text-light: #000000;
-}
-[data-palette="light-contrast"] body {
-  background-color: #ffffff !important;
-  color: #000000 !important;
+
+  --color-white: #ffffff;
+  --color-slate-50: #ffffff;
+  --color-slate-100: #e2e8f0;
+  --color-slate-200: #0f172a;
+  --color-slate-600: #0f172a;
+  --color-slate-700: #000000;
+  --color-slate-800: #000000;
+  --color-slate-900: #000000;
+  --color-slate-950: #000000;
+
+  /* Acento Azul Cobalto AAA */
+  --color-indigo-50: #eff6ff;
+  --color-indigo-100: #dbeafe;
+  --color-indigo-200: #bfdbfe;
+  --color-indigo-300: #2563eb;
+  --color-indigo-400: #1d4ed8;
+  --color-indigo-500: #1d4ed8;
+  --color-indigo-600: #1e40af;
+  --color-indigo-700: #1e3a8a;
+  --color-indigo-800: #172554;
+  --color-indigo-900: #172554;
+  --color-indigo-950: #0f172a;
 }
 [data-palette="light-contrast"] .glass {
-  background: rgba(255, 255, 255, 0.95) !important;
-  border-color: #000000 !important;
+  background: #f8fafc !important;
+  border: 2px solid #0f172a !important;
+  box-shadow: none !important;
+}
+[data-palette="light-contrast"] aside,
+[data-palette="light-contrast"] header {
+  border-color: #0f172a !important;
+  border-width: 2px !important;
 }
 
-/* 3. Medianoche Oceánica (Dark) */
-[data-palette="dark-ocean"] {
+/* 4. Noche Slate (Dark Estándar) */
+[data-palette="dark-slate"] {
+  --palette-bg: #020617;
+  --palette-card: #0f172a;
+  --palette-text: #f8fafc;
+  --palette-accent: #6366f1;
+  --palette-border: #334155;
+
   --text-muted: #94a3b8;
   --text-secondary: #cbd5e1;
-  --text-light: #f1f5f9;
-}
-[data-palette="dark-ocean"] body {
-  background-color: #090d16 !important;
-  color: #f1f5f9 !important;
-}
-[data-palette="dark-ocean"] .glass {
-  background: rgba(17, 24, 39, 0.75) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  --text-light: #e2e8f0;
+
+  --color-white: #ffffff;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+
+  --color-indigo-300: #a5b4fc;
+  --color-indigo-400: #818cf8;
+  --color-indigo-500: #6366f1;
+  --color-indigo-600: #4f46e5;
+  --color-indigo-700: #4338ca;
+  --color-indigo-900: #312e81;
+  --color-indigo-950: #1e1b4b;
 }
 
-/* 4. OLED Negro Puro (Dark) */
+/* 5. Medianoche Oceánica (Dark Marino + Cian) */
+[data-palette="dark-ocean"] {
+  --palette-bg: #041422;
+  --palette-card: #0b253a;
+  --palette-text: #e6f5fa;
+  --palette-accent: #06b6d4;
+  --palette-border: #155e75;
+
+  --text-muted: #7dd3fc;
+  --text-secondary: #bae6fd;
+  --text-light: #f0f9ff;
+
+  --color-white: #ffffff;
+  --color-slate-100: #e6f5fa;
+  --color-slate-200: #bae6fd;
+  --color-slate-700: #155e75;
+  --color-slate-800: #103754;
+  --color-slate-900: #0b253a;
+  --color-slate-950: #041422;
+
+  /* Acento Cian Turquesa Oceánico */
+  --color-indigo-50: #ecfeff;
+  --color-indigo-100: #cffafe;
+  --color-indigo-200: #a5f3fc;
+  --color-indigo-300: #67e8f9;
+  --color-indigo-400: #22d3ee;
+  --color-indigo-500: #06b6d4;
+  --color-indigo-600: #0891b2;
+  --color-indigo-700: #0e7490;
+  --color-indigo-800: #155e75;
+  --color-indigo-900: #164e63;
+  --color-indigo-950: #083344;
+}
+[data-palette="dark-ocean"] .glass {
+  background: rgba(11, 37, 58, 0.86) !important;
+  border-color: rgba(34, 211, 238, 0.25) !important;
+}
+
+/* 6. OLED Negro Puro (Dark Negro Absoluto + Violeta Eléctrico) */
 [data-palette="dark-oled"] {
+  --palette-bg: #000000;
+  --palette-card: #121216;
+  --palette-text: #ffffff;
+  --palette-accent: #a855f7;
+  --palette-border: #3f3f46;
+
   --text-muted: #a1a1aa;
   --text-secondary: #d4d4d8;
   --text-light: #ffffff;
-}
-[data-palette="dark-oled"] body {
-  background-color: #000000 !important;
-  color: #ffffff !important;
+
+  --color-white: #ffffff;
+  --color-slate-100: #ffffff;
+  --color-slate-200: #e4e4e7;
+  --color-slate-700: #3f3f46;
+  --color-slate-800: #27272a;
+  --color-slate-900: #121216;
+  --color-slate-950: #000000;
+
+  /* Acento Violeta Eléctrico */
+  --color-indigo-50: #faf5ff;
+  --color-indigo-100: #f3e8ff;
+  --color-indigo-200: #e9d5ff;
+  --color-indigo-300: #d8b4fe;
+  --color-indigo-400: #c084fc;
+  --color-indigo-500: #a855f7;
+  --color-indigo-600: #9333ea;
+  --color-indigo-700: #7e22ce;
+  --color-indigo-800: #6b21a8;
+  --color-indigo-900: #581c87;
+  --color-indigo-950: #3b0764;
 }
 [data-palette="dark-oled"] .glass {
-  background: rgba(18, 18, 18, 0.9) !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
+  background: rgba(18, 18, 22, 0.96) !important;
+  border-color: rgba(168, 85, 247, 0.28) !important;
 }
 
 
-/* Estilos de scrollbar premium */
+/* Estilos de scrollbar adaptados a la paleta */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.5);
+  background: color-mix(in srgb, var(--palette-bg) 85%, transparent);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(99, 102, 241, 0.3);
+  background: color-mix(in srgb, var(--palette-accent) 45%, transparent);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(99, 102, 241, 0.6);
+  background: color-mix(in srgb, var(--palette-accent) 75%, transparent);
 }
 
 /* Efectos de Glassmorphism */
 .glass {
-  background: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--palette-border);
 }
 :is(.dark .glass) {
-  background: rgba(30, 41, 59, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--palette-card) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--palette-border) 70%, transparent);
 }
 
 .glass-indigo {
-  background: rgba(99, 102, 241, 0.05);
+  background: color-mix(in srgb, var(--palette-accent) 9%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(99, 102, 241, 0.1);
+  border: 1px solid color-mix(in srgb, var(--palette-accent) 26%, transparent);
 }
 :is(.dark .glass-indigo) {
-  background: rgba(99, 102, 241, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.2);
+  background: color-mix(in srgb, var(--palette-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--palette-accent) 32%, transparent);
 }
 
 .glass-emerald {
-  background: rgba(16, 185, 129, 0.05);
+  background: rgba(16, 185, 129, 0.08);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.22);
 }
 :is(.dark .glass-emerald) {
-  background: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.2);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.26);
 }
 
 .glass-rose {
-  background: rgba(244, 63, 94, 0.05);
+  background: rgba(244, 63, 94, 0.08);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(244, 63, 94, 0.1);
+  border: 1px solid rgba(244, 63, 94, 0.22);
 }
 :is(.dark .glass-rose) {
-  background: rgba(244, 63, 94, 0.1);
-  border: 1px solid rgba(244, 63, 94, 0.2);
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.26);
 }
 
 /* Animación de entrada suave */

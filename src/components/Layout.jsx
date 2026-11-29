@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { BookOpen, History, User, ShieldCheck, LogOut, LogIn, Globe, Award, Activity, FileText, Download, Calendar as CalendarIcon, ArrowLeft, Menu, X, Bell } from 'lucide-react'
+import { BookOpen, History, User, ShieldCheck, LogOut, LogIn, Globe, Award, Activity, FileText, Download, Calendar as CalendarIcon, Menu, X, Bell, Palette, Lock } from 'lucide-react'
 import OnboardingModal from './OnboardingModal'
 import PaletteSelectorModal from './PaletteSelectorModal'
+import { OPEN_PALETTE_MODAL_EVENT } from '../lib/theme'
 import defaultLogo from '../assets/logo-ibvn.png'
 
 // Módulos ocultos del front (backend se mantiene intacto)
@@ -41,6 +42,11 @@ export default function Layout({ children }) {
     } else {
       setShowInstallModal(true)
     }
+  }
+
+  const handleOpenPaletteModal = () => {
+    setMobileMenuOpen(false)
+    window.dispatchEvent(new CustomEvent(OPEN_PALETTE_MODAL_EVENT))
   }
 
   const allNavItems = [
@@ -120,13 +126,13 @@ export default function Layout({ children }) {
           />
           <div>
             <h1 className="text-lg font-bold font-display tracking-tight text-slate-900 dark:text-white m-0 leading-tight">{churchSettings?.name || 'Vida Nueva'}</h1>
-            <span className="text-xs text-indigo-400 font-medium">{churchSettings?.address || 'Santiago, Chile'}</span>
+            <span className="text-xs text-indigo-500 dark:text-indigo-400 font-medium">{churchSettings?.address || 'Santiago, Chile'}</span>
           </div>
         </div>
 
         {/* Info de Usuario Breve */}
-        <div className="mb-6 p-3 rounded-xl bg-slate-100 dark:bg-slate-800/40 border border-slate-700/30 flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-full bg-indigo-600/30 border border-indigo-500/30 flex items-center justify-center font-bold text-indigo-300 font-display overflow-hidden shrink-0">
+        <div className="mb-6 p-3 rounded-xl bg-slate-100 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/40 flex items-center space-x-3">
+          <div className="w-10 h-10 rounded-full bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center font-bold text-indigo-600 dark:text-indigo-300 font-display overflow-hidden shrink-0">
             {profile?.avatar_url ? (
               <img src={profile.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
@@ -134,7 +140,7 @@ export default function Layout({ children }) {
             )}
           </div>
           <div className="overflow-hidden">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{profile?.nombre || 'Invitado'}</p>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{profile?.nombre || 'Invitado'}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
               {profile ? (profile.cargo || (profile.rol === 'pastor_admin' ? 'Pastor / Admin' : profile.rol)) : 'Navegación Pública'}
             </p>
@@ -142,7 +148,7 @@ export default function Layout({ children }) {
         </div>
 
         {/* Menú de Navegación */}
-        <nav className="flex-1 space-y-1">
+        <nav className="flex-1 space-y-1 overflow-y-auto hide-scrollbar">
           {visibleNavItems.map((item) => {
             const Icon = item.icon
             const active = isActive(item.path)
@@ -151,43 +157,65 @@ export default function Layout({ children }) {
                 key={item.path}
                 to={item.path}
                 className={`flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 ${active
-                  ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/20 shadow-md shadow-indigo-950/20'
-                  : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100/60 dark:bg-slate-800/60 hover:text-slate-700 dark:text-slate-200 border border-transparent'
+                  ? 'bg-indigo-600/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100 border border-transparent'
                   }`}
               >
-                <Icon className={`w-5 h-5 ${active ? 'text-indigo-400' : 'text-slate-500 dark:text-slate-400'}`} />
+                <Icon className={`w-5 h-5 ${active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>{item.label}</span>
               </Link>
             )
           })}
         </nav>
 
-        <button
-          onClick={handleInstallClick}
-          className="flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-sm font-medium transition-all duration-200 mt-4 mb-2"
-        >
-          <Download className="w-5 h-5 shrink-0 text-indigo-400" />
-          <span>Instalar App</span>
-        </button>
+        <div className="space-y-1.5 mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={handleOpenPaletteModal}
+            className="w-full flex items-center space-x-3 px-4 py-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 rounded-xl text-xs font-medium transition-all"
+          >
+            <Palette className="w-4 h-4 shrink-0 text-indigo-500" />
+            <span>Paleta de Colores</span>
+          </button>
 
-        {/* Botón de Logout / Login */}
-        {profile ? (
-          <button
-            onClick={handleLogout}
-            className="flex items-center space-x-3 px-4 py-3 text-slate-500 dark:text-slate-400 hover:bg-rose-950/20 hover:text-rose-400 border border-transparent rounded-xl text-sm font-medium transition-all duration-200 mt-auto"
+          <Link
+            to="/privacidad"
+            className="w-full flex items-center space-x-3 px-4 py-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 rounded-xl text-xs font-medium transition-all"
           >
-            <LogOut className="w-5 h-5" />
-            <span>Cerrar Sesión</span>
-          </button>
-        ) : (
+            <Lock className="w-4 h-4 shrink-0 text-indigo-500" />
+            <span>Privacidad (Ley 21.719)</span>
+          </Link>
+
           <button
-            onClick={() => navigate('/login')}
-            className="flex items-center space-x-3 px-4 py-3 text-indigo-400 hover:bg-indigo-950/20 hover:text-indigo-300 border border-transparent rounded-xl text-sm font-medium transition-all duration-200 mt-auto"
+            type="button"
+            onClick={handleInstallClick}
+            className="w-full flex items-center space-x-3 px-4 py-2.5 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-xs font-semibold transition-all duration-200"
           >
-            <LogIn className="w-5 h-5" />
-            <span>Iniciar Sesión</span>
+            <Download className="w-4 h-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
+            <span>Instalar App</span>
           </button>
-        )}
+
+          {/* Botón de Logout / Login */}
+          {profile ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center space-x-3 px-4 py-2.5 text-slate-500 dark:text-slate-400 hover:bg-rose-500/10 hover:text-rose-500 border border-transparent rounded-xl text-xs font-medium transition-all duration-200"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Cerrar Sesión</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="w-full flex items-center space-x-3 px-4 py-2.5 text-indigo-500 hover:bg-indigo-600/10 border border-transparent rounded-xl text-xs font-semibold transition-all duration-200"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Iniciar Sesión</span>
+            </button>
+          )}
+        </div>
       </aside>
 
       {/* 2. HEADER PARA MÓVIL */}
@@ -329,32 +357,54 @@ export default function Layout({ children }) {
               })}
             </nav>
 
-            <button
-              onClick={handleInstallClick}
-              className="flex items-center space-x-3 px-4 py-2.5 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-sm font-medium transition-all duration-200 mt-3 mb-2"
-            >
-              <Download className="w-5 h-5" />
-              <span>Instalar App</span>
-            </button>
+            <div className="space-y-1.5 mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={handleOpenPaletteModal}
+                className="w-full flex items-center space-x-3 px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 rounded-xl text-xs font-medium transition-all"
+              >
+                <Palette className="w-4 h-4 text-indigo-500" />
+                <span>Paleta de Colores</span>
+              </button>
 
-            {/* Logout / Login */}
-            {profile ? (
-              <button
-                onClick={handleLogout}
-                className="flex items-center space-x-3 px-4 py-2.5 text-slate-500 dark:text-slate-400 hover:bg-rose-950/20 hover:text-rose-400 border border-transparent rounded-xl text-sm font-medium transition-all duration-200 mt-auto"
+              <Link
+                to="/privacidad"
+                className="w-full flex items-center space-x-3 px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 rounded-xl text-xs font-medium transition-all"
               >
-                <LogOut className="w-5 h-5" />
-                <span>Cerrar Sesión</span>
-              </button>
-            ) : (
+                <Lock className="w-4 h-4 text-indigo-500" />
+                <span>Privacidad (Ley 21.719)</span>
+              </Link>
+
               <button
-                onClick={() => navigate('/login')}
-                className="flex items-center space-x-3 px-4 py-2.5 text-indigo-400 hover:bg-indigo-950/20 hover:text-indigo-300 border border-transparent rounded-xl text-sm font-medium transition-all duration-200 mt-auto"
+                type="button"
+                onClick={handleInstallClick}
+                className="w-full flex items-center space-x-3 px-4 py-2 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-xs font-semibold transition-all duration-200"
               >
-                <LogIn className="w-5 h-5" />
-                <span>Iniciar Sesión</span>
+                <Download className="w-4 h-4" />
+                <span>Instalar App</span>
               </button>
-            )}
+
+              {/* Logout / Login */}
+              {profile ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full flex items-center space-x-3 px-4 py-2 text-slate-500 dark:text-slate-400 hover:bg-rose-500/10 hover:text-rose-500 border border-transparent rounded-xl text-xs font-medium transition-all duration-200"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Cerrar Sesión</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="w-full flex items-center space-x-3 px-4 py-2 text-indigo-500 hover:bg-indigo-600/10 border border-transparent rounded-xl text-xs font-semibold transition-all duration-200"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Iniciar Sesión</span>
+                </button>
+              )}
+            </div>
           </aside>
         </>
       )}
