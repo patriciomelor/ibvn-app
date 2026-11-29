@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Lock, Mail, User, Phone, ShieldAlert, CheckCircle, Eye, EyeOff, Check, MessageSquare } from 'lucide-react'
 import { sendWhatsAppMessage } from '../lib/whatsapp'
+import { getAuthErrorMessage } from '../lib/authErrors'
 
 export default function Register() {
   const [nombre, setNombre] = useState('')
@@ -15,9 +16,19 @@ export default function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const [successMessage, setSuccessMessage] = useState('')
   const [loading, setLoading] = useState(false)
+  const redirectTimerRef = useRef(null)
   const { register, churchSettings } = useAuth()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current)
+      }
+    }
+  }, [])
 
   // Requisitos reactivos de contraseña
   const hasMinLength = password.length >= 6
@@ -39,7 +50,7 @@ export default function Register() {
     setLoading(true)
 
     try {
-      await register({ email, password, nombre, tel, whatsappOptin })
+      const result = await register({ email, password, nombre, tel, whatsappOptin })
 
       if (whatsappOptin) {
         sendWhatsAppMessage({
@@ -53,12 +64,20 @@ export default function Register() {
       }
 
       setSuccess(true)
-      setTimeout(() => {
-        navigate('/login')
-      }, 4000)
+      if (result?.autoLoggedIn) {
+        setSuccessMessage('¡Cuenta creada con éxito! Ingresando a la aplicación...')
+        redirectTimerRef.current = setTimeout(() => {
+          navigate('/', { replace: true })
+        }, 1000)
+      } else {
+        setSuccessMessage('¡Registro exitoso! Redirigiendo al inicio de sesión...')
+        redirectTimerRef.current = setTimeout(() => {
+          navigate('/login', { replace: true })
+        }, 2500)
+      }
     } catch (err) {
       console.error(err)
-      setError(err.message || 'Ocurrió un error al registrar el usuario.')
+      setError(getAuthErrorMessage(err, 'Ocurrió un error al registrar el usuario.'))
     } finally {
       setLoading(false)
     }
@@ -81,7 +100,7 @@ export default function Register() {
         {success && (
           <div className="glass-emerald flex items-start space-x-2 p-4 rounded-xl text-emerald-300 text-sm mb-6 animate-fade-in">
             <CheckCircle className="w-5 h-5 shrink-0 text-emerald-400" />
-            <span>¡Registro exitoso! Redirigiendo al inicio de sesión...</span>
+            <span>{successMessage}</span>
           </div>
         )}
 

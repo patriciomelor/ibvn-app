@@ -236,22 +236,76 @@ export const AuthProvider = ({ children }) => {
       whatsappOptinVal = emailOrObj.whatsappOptin || false
     }
 
-    const { data, error } = await supabase.auth.signUp({
-      email: emailVal,
-      password: passVal,
-      options: {
-        emailRedirectTo: `${window.location.origin}/login`,
-        data: {
-          nombre: nomVal,
-          tel: telVal,
-          whatsapp_optin: whatsappOptinVal,
-          whatsapp_optin_date: whatsappOptinVal ? new Date().toISOString() : null,
-          rol: 'visita'
-        }
-      }
+    const normalizedEmail = String(emailVal || '').trim().toLowerCase()
+    const normalizedNombre = String(nomVal || '').trim()
+    const normalizedTel = String(telVal || '').trim()
+    const optin = Boolean(whatsappOptinVal)
+
+    const response = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: normalizedEmail,
+        password: passVal,
+        nombre: normalizedNombre,
+        tel: normalizedTel,
+        whatsappOptin: optin
+      })
     })
-    if (error) throw error
-    return data
+
+    const contentType = response.headers.get('content-type') || ''
+    const isJson = contentType.includes('application/json')
+    const result = isJson ? await response.json() : null
+
+    // En desarrollo local con Vite sin `vercel dev`, /api/register no está montado y devuelve HTML/404.
+    if (import.meta.env.DEV && !isJson) {
+      console.warn('Endpoint /api/register no disponible en Vite local; usando fallback supabase.auth.signUp.')
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password: passVal,
+        options: {
+          emailRedirectTo: `${window.location.origin}/login`,
+          data: {
+            nombre: normalizedNombre,
+            tel: normalizedTel,
+            whatsapp_optin: optin,
+            whatsapp_optin_date: optin ? new Date().toISOString() : null,
+            rol: 'visita'
+          }
+        }
+      })
+      if (error) throw error
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('Ya existe una cuenta registrada con este correo electrónico. Intenta iniciar sesión.')
+      }
+      return {
+        ...data,
+        autoLoggedIn: Boolean(data?.session)
+      }
+    }
+
+    if (!response.ok || !result?.success) {
+      throw new Error(result?.error || 'No se pudo crear la cuenta. Inténtalo nuevamente.')
+    }
+
+    const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password: passVal
+    })
+
+    if (signInError) {
+      console.warn('Cuenta creada, pero no se pudo iniciar sesión automáticamente:', signInError.message)
+      return {
+        user: result.user || null,
+        session: null,
+        autoLoggedIn: false
+      }
+    }
+
+    return {
+      ...signInData,
+      autoLoggedIn: true
+    }
   }
 
   const login = async (email, password) => {
