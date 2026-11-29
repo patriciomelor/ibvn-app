@@ -17,7 +17,7 @@ import Notificaciones from './pages/Notificaciones'
 import Privacidad from './pages/Privacidad'
 import PrivacyConsentBanner from './components/PrivacyConsentBanner'
 
-const HIDDEN_MODULES = ['misiones', 'escuela', 'deportes']
+const HIDDEN_MODULES = ['misiones', 'escuela']
 
 function ProtectedRoute({ children, moduleKey, adminOnly = false }) {
   const { user, loading, isPastorAdmin, moduleVisibility } = useAuth()
@@ -117,6 +117,14 @@ function App() {
           />
           <Route
             path="/deportes"
+            element={
+              <ProtectedRoute moduleKey="deportes">
+                <Deportes />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/actividades"
             element={
               <ProtectedRoute moduleKey="deportes">
                 <Deportes />

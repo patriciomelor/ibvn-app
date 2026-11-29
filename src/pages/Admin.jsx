@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
-import { BookOpen, UserCheck, ShieldAlert, Award, Save, PlusCircle, Search, Edit2, Loader, CheckCircle, AlertCircle, FileSpreadsheet, Activity, ChevronRight, MessageSquare, Trash2, CheckSquare, FileText, Calendar, ExternalLink, Users, Settings, Mic, Wand2, UploadCloud, Camera, Globe, Send, Lock, Building, Star, X, Flame, List, Copy, Eye, Clock, Sparkles, RefreshCw, Cloud, Download, CheckCircle2, FolderOpen, FileCheck } from 'lucide-react'
-import { sendWhatsAppMessage, notifySubscribersAboutDevocional, notifySubscribersAboutResource } from '../lib/whatsapp'
+import { BookOpen, UserCheck, ShieldAlert, Award, Save, PlusCircle, Search, Edit2, Loader, CheckCircle, AlertCircle, FileSpreadsheet, Activity, ChevronRight, MessageSquare, Trash2, CheckSquare, FileText, Calendar, ExternalLink, Users, Settings, Mic, Wand2, UploadCloud, Camera, Globe, Send, Lock, Building, Star, X, List, Copy, Eye, Clock, Sparkles, RefreshCw, Cloud, Download, CheckCircle2, FolderOpen, FileCheck, MapPin, BellRing } from 'lucide-react'
+import { sendWhatsAppMessage, notifySubscribersAboutDevocional, notifySubscribersAboutResource, notifySubscribersAboutActivity } from '../lib/whatsapp'
 import { parseDevocionalSemanal, getWeekNumber } from '../lib/devocionalParser'
+import { ACTIVITY_CATEGORIES, SANTIAGO_COMUNAS, buildGoogleMapsUrl, formatActivityLocation, formatActivitySchedule, getCategoryMeta } from '../lib/activities'
+import { publishPwaActivityNotification } from '../lib/pwaNotifications'
+import LocationMapPicker from '../components/LocationMapPicker'
 import defaultLogo from '../assets/logo-ibvn.png'
 
 export default function Admin() {
@@ -79,14 +82,25 @@ export default function Admin() {
   // --- NUEVOS ESTADOS SUPER ADMIN ---
   const [userSearchTerm, setUserSearchTerm] = useState('')
 
-  // --- NUEVOS ESTADOS MVP 4 DEPORTES Y RECURSOS ---
+  // --- NUEVOS ESTADOS ACTIVIDADES (ex DEPORTES) Y RECURSOS ---
   const [sports, setSports] = useState([])
   const [sportTitle, setSportTitle] = useState('')
   const [sportDesc, setSportDesc] = useState('')
-  const [sportType, setSportType] = useState('Fútbol / Baby Fútbol')
+  const [sportType, setSportType] = useState('Ministerio')
   const [sportDatetime, setSportDatetime] = useState('')
-  const [sportPlace, setSportPlace] = useState('')
-  const [sportLimitSlots, setSportLimitSlots] = useState(10)
+  const [sportHorario, setSportHorario] = useState('')
+  const [sportLocalidad, setSportLocalidad] = useState('')
+  const [sportDireccion, setSportDireccion] = useState('')
+  const [sportComuna, setSportComuna] = useState('')
+  const [sportLiderId, setSportLiderId] = useState('')
+  const [sportLiderNombre, setSportLiderNombre] = useState('')
+  const [sportLat, setSportLat] = useState('')
+  const [sportLng, setSportLng] = useState('')
+  const [sportMapsUrl, setSportMapsUrl] = useState('')
+  const [sportLimitSlots, setSportLimitSlots] = useState(20)
+  const [sportNotifyWhatsapp, setSportNotifyWhatsapp] = useState(false)
+  const [sportNotifyPwa, setSportNotifyPwa] = useState(true)
+  const [notifyingActivityId, setNotifyingActivityId] = useState(null)
   const [editingSportId, setEditingSportId] = useState(null)
 
   // --- NUEVOS ESTADOS MISIONES ---
@@ -298,47 +312,176 @@ export default function Admin() {
     }
   }, [activeTab])
 
+  const resetSportForm = () => {
+    setSportTitle('')
+    setSportDesc('')
+    setSportType('Ministerio')
+    setSportDatetime('')
+    setSportHorario('')
+    setSportLocalidad('')
+    setSportDireccion('')
+    setSportComuna('')
+    setSportLiderId('')
+    setSportLiderNombre('')
+    setSportLat('')
+    setSportLng('')
+    setSportMapsUrl('')
+    setSportLimitSlots(20)
+    setSportNotifyWhatsapp(false)
+    setSportNotifyPwa(true)
+    setEditingSportId(null)
+  }
+
+  const handleNotifyActivity = async (activity, { whatsapp = false, pwa = false }) => {
+    setNotifyingActivityId(activity.id || 'saving')
+    setErrorMessage('')
+    const feedbackParts = []
+
+    try {
+      if (pwa) {
+        const pwaRes = await publishPwaActivityNotification({
+          activity,
+          userId: user?.id,
+          supabase
+        })
+        if (pwaRes.saved) {
+          feedbackParts.push('notificación PWA enviada')
+        } else {
+          feedbackParts.push('aviso PWA pendiente (ejecuta migración SQL mvp17)')
+        }
+      }
+
+      if (whatsapp) {
+        const waRes = await notifySubscribersAboutActivity(activity, supabase)
+        const sent = waRes?.summary?.enviadosExitosamente || 0
+        const total = waRes?.summary?.total || 0
+        if (total === 0) {
+          feedbackParts.push('sin suscriptores WhatsApp con opt-in')
+        } else {
+          feedbackParts.push(`WhatsApp Kapso enviado a ${sent}/${total} suscriptores`)
+        }
+      }
+
+      if (feedbackParts.length > 0) {
+        setSuccessMessage(`Notificación procesada: ${feedbackParts.join(' · ')}.`)
+      }
+    } catch (err) {
+      console.error('Error notifying activity:', err)
+      setErrorMessage(err.message || 'Ocurrió un error enviando la notificación de la actividad.')
+    } finally {
+      setNotifyingActivityId(null)
+    }
+  }
+
   const handleSaveSport = async (e) => {
     e.preventDefault()
     setLoading(true)
     setErrorMessage('')
     setSuccessMessage('')
     try {
-      const sportData = {
-        title: sportTitle,
-        description: sportDesc,
+      const combinedPlace =
+        [sportLocalidad, sportDireccion, sportComuna].map((v) => v.trim()).filter(Boolean).join(', ') ||
+        sportLocalidad.trim()
+      const computedMapsUrl =
+        sportMapsUrl ||
+        buildGoogleMapsUrl({
+          lat: sportLat,
+          lng: sportLng,
+          localidad: sportLocalidad,
+          direccion: sportDireccion,
+          comuna: sportComuna
+        })
+
+      const baseSportData = {
+        title: sportTitle.trim(),
+        description: sportDesc.trim(),
         sport_type: sportType,
         datetime: new Date(sportDatetime).toISOString(),
-        place: sportPlace,
-        limit_slots: parseInt(sportLimitSlots)
+        place: combinedPlace,
+        limit_slots: parseInt(sportLimitSlots, 10) || 10
       }
+
+      const extendedSportData = {
+        ...baseSportData,
+        localidad: sportLocalidad.trim(),
+        direccion: sportDireccion.trim(),
+        comuna: sportComuna.trim(),
+        horario: sportHorario.trim(),
+        lider_id: sportLiderId || null,
+        lider_nombre: sportLiderNombre.trim(),
+        lat: sportLat !== '' && sportLat !== null ? Number(sportLat) : null,
+        lng: sportLng !== '' && sportLng !== null ? Number(sportLng) : null,
+        maps_url: computedMapsUrl || null,
+        notify_whatsapp: sportNotifyWhatsapp,
+        notify_pwa: sportNotifyPwa
+      }
+
+      let savedActivity = null
+      let usedFallbackColumns = false
 
       if (editingSportId) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('sports_activities')
-          .update(sportData)
+          .update(extendedSportData)
           .eq('id', editingSportId)
-        if (error) throw error
-        setSuccessMessage('¡Actividad deportiva actualizada con éxito!')
+          .select('*')
+          .maybeSingle()
+
+        if (error) {
+          const { data: fbData, error: fbError } = await supabase
+            .from('sports_activities')
+            .update(baseSportData)
+            .eq('id', editingSportId)
+            .select('*')
+            .maybeSingle()
+          if (fbError) throw fbError
+          savedActivity = { ...extendedSportData, ...(fbData || {}), id: editingSportId }
+          usedFallbackColumns = true
+        } else {
+          savedActivity = data || { ...extendedSportData, id: editingSportId }
+        }
       } else {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('sports_activities')
-          .insert(sportData)
-        if (error) throw error
-        setSuccessMessage('¡Actividad deportiva creada con éxito!')
+          .insert(extendedSportData)
+          .select('*')
+          .maybeSingle()
+
+        if (error) {
+          const { data: fbData, error: fbError } = await supabase
+            .from('sports_activities')
+            .insert(baseSportData)
+            .select('*')
+            .maybeSingle()
+          if (fbError) throw fbError
+          savedActivity = { ...extendedSportData, ...(fbData || {}) }
+          usedFallbackColumns = true
+        } else {
+          savedActivity = data || extendedSportData
+        }
       }
 
-      setSportTitle('')
-      setSportDesc('')
-      setSportType('Fútbol / Baby Fútbol')
-      setSportDatetime('')
-      setSportPlace('')
-      setSportLimitSlots(10)
-      setEditingSportId(null)
+      const shouldNotify = sportNotifyPwa || sportNotifyWhatsapp
+      if (shouldNotify && savedActivity) {
+        await handleNotifyActivity(savedActivity, {
+          whatsapp: sportNotifyWhatsapp,
+          pwa: sportNotifyPwa
+        })
+      }
+
+      setSuccessMessage(
+        `${editingSportId ? '¡Actividad actualizada con éxito!' : '¡Actividad publicada con éxito!'}${
+          usedFallbackColumns
+            ? ' (Ejecuta la migración SQL mvp17 para guardar mapa, comuna y líder por separado).'
+            : ''
+        }`
+      )
+
+      resetSportForm()
       await fetchSportsAdmin()
     } catch (err) {
       console.error(err)
-      setErrorMessage(err.message || 'Error al guardar la actividad deportiva.')
+      setErrorMessage(err.message || 'Error al guardar la actividad.')
     } finally {
       setLoading(false)
     }
@@ -346,20 +489,29 @@ export default function Admin() {
 
   const handleEditSport = (sport) => {
     setEditingSportId(sport.id)
-    setSportTitle(sport.title)
-    setSportDesc(sport.description)
-    setSportType(sport.sport_type)
-    // Convert to datetime-local format
+    setSportTitle(sport.title || '')
+    setSportDesc(sport.description || '')
+    setSportType(ACTIVITY_CATEGORIES.includes(sport.sport_type) ? sport.sport_type : 'Deportes')
     const dt = new Date(sport.datetime)
     const offset = dt.getTimezoneOffset() * 60000
     const localISOTime = new Date(dt.getTime() - offset).toISOString().slice(0, 16)
     setSportDatetime(localISOTime)
-    setSportPlace(sport.place)
-    setSportLimitSlots(sport.limit_slots)
+    setSportHorario(sport.horario || `${dt.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} hrs`)
+    setSportLocalidad(sport.localidad || sport.place || '')
+    setSportDireccion(sport.direccion || '')
+    setSportComuna(sport.comuna || '')
+    setSportLiderId(sport.lider_id || '')
+    setSportLiderNombre(sport.lider_nombre || '')
+    setSportLat(sport.lat ?? '')
+    setSportLng(sport.lng ?? '')
+    setSportMapsUrl(sport.maps_url || '')
+    setSportLimitSlots(sport.limit_slots || 10)
+    setSportNotifyWhatsapp(false)
+    setSportNotifyPwa(false)
   }
 
   const handleDeleteSport = async (id) => {
-    if (!window.confirm('¿Estás seguro de que deseas eliminar esta actividad deportiva? Se eliminarán todas las inscripciones asociadas.')) return
+    if (!window.confirm('¿Estás seguro de que deseas eliminar esta actividad? Se eliminarán todas las inscripciones asociadas.')) return
     setLoading(true)
     setErrorMessage('')
     setSuccessMessage('')
@@ -369,7 +521,7 @@ export default function Admin() {
         .delete()
         .eq('id', id)
       if (error) throw error
-      setSuccessMessage('Actividad deportiva eliminada con éxito.')
+      setSuccessMessage('Actividad eliminada con éxito.')
       await fetchSportsAdmin()
     } catch (err) {
       console.error(err)
@@ -642,9 +794,6 @@ export default function Admin() {
         .upsert({ id: 1, ...settingsForm, show_devotional_streak: !showDevotionalStreak })
       if (error) throw error
       setSettingsForm((previous) => ({ ...previous, show_devotional_streak: !showDevotionalStreak }))
-      if (showDevotionalStreak) {
-        setActiveTab((previous) => previous === 'reporte_devocionales' ? 'configuracion' : previous)
-      }
       await fetchSettings()
       setSuccessMessage(`Racha devocional ${showDevotionalStreak ? 'desactivada' : 'activada'}.`)
     } catch (err) {
@@ -1502,9 +1651,7 @@ export default function Admin() {
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-2">
             {[
               { id: 'devocional', label: 'Devocional', icon: BookOpen },
-              ...(settingsForm.show_devotional_streak === false
-                ? []
-                : [{ id: 'reporte_devocionales', label: 'Reporte Devo.', icon: Flame }]),
+              { id: 'deportes', label: 'Actividades', icon: Calendar },
               { id: 'recursos', label: 'Recursos', icon: FileText },
               { id: 'crm', label: 'CRM Pastoral', icon: UserCheck },
               { id: 'usuarios', label: 'Usuarios', icon: Users },
@@ -2845,62 +2992,50 @@ export default function Admin() {
         </div>
       )}
 
-      {/* TAB 4: GESTIÓN DEPORTES */}
+      {/* TAB 4: GESTIÓN ACTIVIDADES (ex Deportes) */}
       {activeTab === 'deportes' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 xl:grid-cols-5 gap-8">
           {/* Formulario de Actividad */}
-          <div className="glass rounded-3xl p-6 border border-slate-200 dark:border-slate-850 h-fit space-y-6">
+          <div className="xl:col-span-2 glass rounded-3xl p-6 border border-slate-200 dark:border-slate-800 h-fit space-y-5">
             <div>
               <h3 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                 {editingSportId ? 'Editar Actividad' : 'Nueva Actividad'}
               </h3>
               <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">
-                Completa los detalles para convocar a un encuentro o torneo deportivo.
+                Registra actividades de Ministerio, Deportes, Recreativo, Servicio o Evangelismo, ubica la localidad en el mapa y notifica por WhatsApp (Kapso) o PWA.
               </p>
             </div>
 
             <form onSubmit={handleSaveSport} className="space-y-4">
               <div>
-                <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Título de la Actividad</label>
+                <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Título de la Actividad *</label>
                 <input
                   type="text"
                   required
                   value={sportTitle}
                   onChange={(e) => setSportTitle(e.target.value)}
-                  placeholder="Ej: Torneo de Ping Pong Familiar"
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 placeholder-slate-605 focus:outline-none focus:border-indigo-500 text-xs"
+                  placeholder="Ej: Jornada de Evangelismo Plaza Ñuñoa"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
                 />
               </div>
 
-              <div>
-                <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Descripción</label>
-                <textarea
-                  required
-                  rows="3"
-                  value={sportDesc}
-                  onChange={(e) => setSportDesc(e.target.value)}
-                  placeholder="Detalles prácticos, qué llevar, etc..."
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 placeholder-slate-605 focus:outline-none focus:border-indigo-500 text-xs leading-relaxed"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Deporte / Tipo</label>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Categoría *</label>
                   <select
+                    required
                     value={sportType}
                     onChange={(e) => setSportType(e.target.value)}
                     className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
                   >
-                    <option value="Fútbol / Baby Fútbol">Fútbol / Baby Fútbol</option>
-                    <option value="Senderismo / Trekking">Senderismo / Trekking</option>
-                    <option value="Básquetbol">Básquetbol</option>
-                    <option value="Recreación Familiar">Recreación Familiar</option>
+                    {ACTIVITY_CATEGORIES.map((category) => (
+                      <option key={category} value={category}>{category}</option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Límite de Cupos</label>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Límite de Cupos *</label>
                   <input
                     type="number"
                     required
@@ -2913,33 +3048,174 @@ export default function Admin() {
               </div>
 
               <div>
-                <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Fecha y Hora</label>
-                <input
-                  type="datetime-local"
+                <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Descripción *</label>
+                <textarea
                   required
-                  value={sportDatetime}
-                  onChange={(e) => setSportDatetime(e.target.value)}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-805 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
+                  rows="3"
+                  value={sportDesc}
+                  onChange={(e) => setSportDesc(e.target.value)}
+                  placeholder="Propósito, detalles prácticos, qué llevar, punto de encuentro..."
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs leading-relaxed"
                 />
               </div>
 
+              {/* Fecha y Horario */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Fecha y Hora Inicio *</label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={sportDatetime}
+                    onChange={(e) => setSportDatetime(e.target.value)}
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Horario *</label>
+                  <input
+                    type="text"
+                    required
+                    value={sportHorario}
+                    onChange={(e) => setSportHorario(e.target.value)}
+                    placeholder="Ej: 10:00 a 13:00 hrs"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Líder Responsable */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Líder Responsable (Registrado)</label>
+                  <select
+                    value={sportLiderId}
+                    onChange={(e) => {
+                      const nextId = e.target.value
+                      setSportLiderId(nextId)
+                      const found = profiles.find((p) => p.id === nextId)
+                      if (found) setSportLiderNombre(found.nombre || '')
+                    }}
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
+                  >
+                    <option value="">Seleccionar líder o escribir abajo...</option>
+                    {profiles
+                      .filter((p) => p.rol === 'pastor_admin' || p.rol === 'lider' || p.rol === 'miembro')
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nombre} ({p.rol === 'pastor_admin' ? 'Pastor' : p.rol === 'lider' ? 'Líder' : 'Miembro'})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Nombre Líder Responsable *</label>
+                  <input
+                    type="text"
+                    required
+                    value={sportLiderNombre}
+                    onChange={(e) => setSportLiderNombre(e.target.value)}
+                    placeholder="Ej: Pastor Juan / María Pérez"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Localidad, Dirección y Comuna */}
               <div>
-                <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Lugar del Evento</label>
+                <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Localidad / Recinto *</label>
                 <input
                   type="text"
                   required
-                  value={sportPlace}
-                  onChange={(e) => setSportPlace(e.target.value)}
-                  placeholder="Ej: Gimnasio Bicentenario"
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-805 rounded-xl p-3 text-slate-700 dark:text-slate-200 placeholder-slate-605 focus:outline-none focus:border-indigo-500 text-xs"
+                  value={sportLocalidad}
+                  onChange={(e) => setSportLocalidad(e.target.value)}
+                  placeholder="Ej: Parque Inés de Suárez / Templo IBVN"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Dirección *</label>
+                  <input
+                    type="text"
+                    required
+                    value={sportDireccion}
+                    onChange={(e) => setSportDireccion(e.target.value)}
+                    placeholder="Ej: Av. Antonio Varas 1510"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-300 text-xs font-semibold mb-1.5">Comuna *</label>
+                  <input
+                    type="text"
+                    list="comunas-chile-list"
+                    required
+                    value={sportComuna}
+                    onChange={(e) => setSportComuna(e.target.value)}
+                    placeholder="Ej: Providencia"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"
+                  />
+                  <datalist id="comunas-chile-list">
+                    {SANTIAGO_COMUNAS.map((comunaName) => (
+                      <option key={comunaName} value={comunaName} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              {/* Selector interactivo en el Mapa */}
+              <LocationMapPicker
+                lat={sportLat}
+                lng={sportLng}
+                localidad={sportLocalidad}
+                direccion={sportDireccion}
+                comuna={sportComuna}
+                onSelectLocation={({ lat, lng, suggestedLocalidad, suggestedDireccion, suggestedComuna, mapsUrl }) => {
+                  setSportLat(lat)
+                  setSportLng(lng)
+                  setSportMapsUrl(mapsUrl || '')
+                  if (!sportLocalidad.trim() && suggestedLocalidad) setSportLocalidad(suggestedLocalidad)
+                  if (!sportDireccion.trim() && suggestedDireccion) setSportDireccion(suggestedDireccion)
+                  if (!sportComuna.trim() && suggestedComuna) setSportComuna(suggestedComuna)
+                }}
+              />
+
+              {/* Canales de Notificación al Publicar */}
+              <div className="p-3.5 rounded-2xl bg-indigo-600/5 border border-indigo-500/20 space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  Notificar a la congregación al guardar
+                </p>
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sportNotifyPwa}
+                    onChange={(e) => setSportNotifyPwa(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>
+                    <strong>Notificación PWA</strong> (envía aviso en vivo en la app y en dispositivos con alertas PWA activas).
+                  </span>
+                </label>
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sportNotifyWhatsapp}
+                    onChange={(e) => setSportNotifyWhatsapp(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>
+                    <strong>WhatsApp (Kapso)</strong> (envía invitación a miembros con consentimiento WhatsApp activo).
+                  </span>
+                </label>
               </div>
 
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-slate-900 dark:text-white font-semibold py-2.5 rounded-xl transition-all text-xs font-display flex items-center justify-center space-x-1.5"
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-xl transition-all text-xs font-display flex items-center justify-center space-x-1.5 disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
                   <span>{editingSportId ? 'Guardar Cambios' : 'Publicar Actividad'}</span>
@@ -2947,16 +3223,8 @@ export default function Admin() {
                 {editingSportId && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingSportId(null)
-                      setSportTitle('')
-                      setSportDesc('')
-                      setSportType('Fútbol / Baby Fútbol')
-                      setSportDatetime('')
-                      setSportPlace('')
-                      setSportLimitSlots(10)
-                    }}
-                    className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-700/50 py-2.5 px-4 rounded-xl transition-all text-xs font-semibold"
+                    onClick={resetSportForm}
+                    className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 py-2.5 px-4 rounded-xl transition-all text-xs font-semibold"
                   >
                     Cancelar
                   </button>
@@ -2965,36 +3233,85 @@ export default function Admin() {
             </form>
           </div>
 
-          {/* Listado de Actividades Deportivas */}
-          <div className="lg:col-span-2 space-y-4">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">Actividades Programadas</h3>
+          {/* Listado de Actividades Programadas */}
+          <div className="xl:col-span-3 space-y-4">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+              Actividades Programadas ({sports.length})
+            </h3>
             {sports.length === 0 ? (
-              <div className="glass rounded-3xl p-8 text-center border border-slate-200 dark:border-slate-850">
+              <div className="glass rounded-3xl p-8 text-center border border-slate-200 dark:border-slate-800">
                 <p className="text-slate-500 text-xs italic">No hay actividades registradas en la base de datos.</p>
               </div>
             ) : (
               <div className="space-y-4">
                 {sports.map((sport) => {
                   const regCount = sport.sports_registrations?.length || 0
+                  const catMeta = getCategoryMeta(sport.sport_type)
+                  const mapsLink = sport.maps_url || buildGoogleMapsUrl(sport)
+
                   return (
-                    <div key={sport.id} className="glass rounded-3xl p-6 border border-slate-200 dark:border-slate-850 space-y-4">
-                      <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-850/60 pb-3">
-                        <div>
-                          <span className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider block">{sport.sport_type}</span>
-                          <h4 className="font-bold text-sm text-slate-700 dark:text-slate-200 mt-0.5">{sport.title}</h4>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Lugar: {sport.place} | Cupos: {regCount} / {sport.limit_slots}</p>
+                    <div key={sport.id} className="glass rounded-3xl p-6 border border-slate-200 dark:border-slate-800 space-y-4">
+                      <div className="flex justify-between items-start gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+                        <div className="space-y-1 min-w-0">
+                          <span className={`inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${catMeta.badgeClass}`}>
+                            {catMeta.label}
+                          </span>
+                          <h4 className="font-bold text-sm text-slate-900 dark:text-white">{sport.title}</h4>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{sport.description}</p>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                            <span><strong>Horario:</strong> {formatActivitySchedule(sport)}</span>
+                            <span><strong>Líder:</strong> {sport.lider_nombre || 'Equipo Pastoral'}</span>
+                            <span><strong>Cupos:</strong> {regCount} / {sport.limit_slots}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                              <span>{formatActivityLocation(sport)}</span>
+                            </span>
+                            {mapsLink && (
+                              <a
+                                href={mapsLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-indigo-500 font-semibold hover:underline"
+                              >
+                                <span>Mapa</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center space-x-2 shrink-0">
+                        <div className="flex items-center space-x-1.5 shrink-0">
                           <button
+                            type="button"
+                            onClick={() => handleNotifyActivity(sport, { whatsapp: false, pwa: true })}
+                            disabled={notifyingActivityId === sport.id}
+                            className="p-1.5 text-indigo-500 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg transition-all disabled:opacity-50"
+                            title="Enviar notificación PWA"
+                          >
+                            <BellRing className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleNotifyActivity(sport, { whatsapp: true, pwa: false })}
+                            disabled={notifyingActivityId === sport.id}
+                            className="p-1.5 text-emerald-500 hover:bg-emerald-500/10 border border-emerald-500/20 rounded-lg transition-all disabled:opacity-50"
+                            title="Enviar notificación por WhatsApp (Kapso)"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleEditSport(sport)}
-                            className="p-1.5 text-indigo-400 hover:bg-indigo-950/40 border border-indigo-500/10 rounded-lg hover:text-indigo-300 transition-all"
+                            className="p-1.5 text-indigo-500 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg transition-all"
                             title="Editar actividad"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDeleteSport(sport.id)}
-                            className="p-1.5 text-rose-400 hover:bg-rose-950/40 border border-rose-500/10 rounded-lg hover:text-rose-300 transition-all"
+                            className="p-1.5 text-rose-500 hover:bg-rose-500/10 border border-rose-500/20 rounded-lg transition-all"
                             title="Eliminar actividad"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -3683,7 +4000,7 @@ export default function Admin() {
               <div className="space-y-1">
                 <h4 className="font-bold text-xs text-slate-800 dark:text-slate-200">Racha devocional</h4>
                 <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
-                  Muestra u oculta la racha, puntos y reporte pastoral. Los registros existentes se conservan.
+                  Muestra u oculta la racha y puntos en la experiencia del devocional. Los registros existentes se conservan.
                 </p>
               </div>
               <button
@@ -3989,73 +4306,6 @@ export default function Admin() {
                 })}
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* 11. REPORTE DEVOCIONALES */}
-      {activeTab === 'reporte_devocionales' && settingsForm.show_devotional_streak !== false && (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-bold font-display text-slate-900 dark:text-white">Reporte de Devocionales</h2>
-              <p className="text-slate-500 text-sm">Constancia y Rachas del Liderazgo</p>
-            </div>
-            <div className="flex items-center space-x-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl text-xs font-bold border border-indigo-200 dark:border-indigo-900/50">
-              <Activity className="w-4 h-4" />
-              <span>Ranking 🔥</span>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-600 dark:text-slate-400">
-                <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-xs uppercase font-bold tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-6 py-4">Líder / Miembro</th>
-                    <th className="px-6 py-4">Rol</th>
-                    <th className="px-6 py-4 text-center">Racha Actual 🔥</th>
-                    <th className="px-6 py-4 text-center">Racha Máxima</th>
-                    <th className="px-6 py-4 text-center">Puntos Totales</th>
-                    <th className="px-6 py-4 text-right">Último Devocional</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {profiles
-                    .filter(p => p.rol !== 'miembro' || p.racha_actual > 0) // Mostrar todos los líderes, y miembros que tengan rachas
-                    .sort((a, b) => (b.racha_actual || 0) - (a.racha_actual || 0))
-                    .map((p, index) => (
-                    <tr key={p.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center space-x-3">
-                          <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${index < 3 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
-                            #{index + 1}
-                          </div>
-                          <span className="font-semibold text-slate-900 dark:text-white">{p.nombre}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 capitalize">{(p.rol || '').replace('_', ' ')}</td>
-                      <td className="px-6 py-4 text-center">
-                        <span className="inline-flex items-center space-x-1 bg-orange-100 text-orange-600 px-2.5 py-1 rounded-full font-bold text-xs">
-                          <Flame className="w-3.5 h-3.5" />
-                          <span>{p.racha_actual || 0}</span>
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-center font-medium">{p.racha_maxima || 0}</td>
-                      <td className="px-6 py-4 text-center font-bold text-indigo-600 dark:text-indigo-400">{p.puntos_totales || 0}</td>
-                      <td className="px-6 py-4 text-right text-xs">
-                        {p.ultimo_devocional_completado_fecha ? new Date(p.ultimo_devocional_completado_fecha).toLocaleDateString('es-CL') : 'Nunca'}
-                      </td>
-                    </tr>
-                  ))}
-                  {profiles.length === 0 && (
-                    <tr>
-                      <td colSpan="6" className="px-6 py-8 text-center text-slate-500">Cargando datos...</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
         </div>
       )}

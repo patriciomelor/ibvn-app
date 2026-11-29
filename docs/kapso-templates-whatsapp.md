@@ -92,6 +92,41 @@ Puedes revisarlo aquí:
 
 **Pie de página:** `IBVN App`
 
+## 4. Nueva actividad
+
+**Nombre:** `ibvn_nueva_actividad`
+
+**Categoría sugerida:** `UTILITY`
+
+**Encabezado:** sin encabezado
+
+**Cuerpo:**
+
+```text
+Hola {{1}}, te invitamos a una nueva actividad de IBVN.
+
+Actividad: {{2}}
+Categoría: {{3}}
+Horario: {{4}}
+Lugar: {{5}}
+Líder responsable: {{6}}
+
+Revisa el mapa e inscríbete en IBVN App.
+```
+
+**Variables del cuerpo:**
+
+| Variable | Valor |
+| --- | --- |
+| `{{1}}` | Nombre visible del usuario |
+| `{{2}}` | Título de la actividad |
+| `{{3}}` | Categoría (Ministerio, Deportes, Recreativo, Servicio, Evangelismo) |
+| `{{4}}` | Horario / fecha |
+| `{{5}}` | Localidad, dirección y comuna |
+| `{{6}}` | Líder responsable |
+
+**Pie de página:** `IBVN App`
+
 ## Payload de prueba
 
 Después de que Meta apruebe `ibvn_bienvenida`, probarlo desde Kapso con este payload:
