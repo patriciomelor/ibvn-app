@@ -4,7 +4,9 @@ import { useAuth } from '../context/AuthContext'
 import { BookOpen, History, User, ShieldCheck, LogOut, LogIn, Globe, Award, Activity, FileText, Download, Calendar as CalendarIcon, Menu, X, Bell, Palette, Lock } from 'lucide-react'
 import OnboardingModal from './OnboardingModal'
 import PaletteSelectorModal from './PaletteSelectorModal'
+import InstallAppModal from './InstallAppModal'
 import { OPEN_PALETTE_MODAL_EVENT } from '../lib/theme'
+import { getPwaState, subscribePwaState, triggerNativeInstall, markAsInstalledManually } from '../lib/pwa'
 import defaultLogo from '../assets/logo-ibvn.png'
 
 // Módulos ocultos del front (backend se mantiene intacto)
@@ -14,17 +16,12 @@ export default function Layout({ children }) {
   const { profile, logout, isPastorAdmin, moduleVisibility, churchSettings } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const [installPrompt, setInstallPrompt] = useState(null)
+  const [pwaState, setPwaState] = useState(() => getPwaState())
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [showInstallModal, setShowInstallModal] = useState(false)
 
   useEffect(() => {
-    const handleBeforeInstallPrompt = (e) => {
-      e.preventDefault()
-      setInstallPrompt(e)
-    }
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    return subscribePwaState(setPwaState)
   }, [])
 
   // Cerrar menú al cambiar de ruta
@@ -33,15 +30,14 @@ export default function Layout({ children }) {
   }, [location.pathname])
 
   const handleInstallClick = async () => {
-    if (installPrompt) {
-      installPrompt.prompt()
-      const { outcome } = await installPrompt.userChoice
-      if (outcome === 'accepted') {
-        setInstallPrompt(null)
+    setMobileMenuOpen(false)
+    if (pwaState.canNativeInstall) {
+      const outcome = await triggerNativeInstall()
+      if (outcome !== 'unavailable') {
+        return
       }
-    } else {
-      setShowInstallModal(true)
     }
+    setShowInstallModal(true)
   }
 
   const handleOpenPaletteModal = () => {
@@ -186,14 +182,16 @@ export default function Layout({ children }) {
             <span>Privacidad (Ley 21.719)</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={handleInstallClick}
-            className="w-full flex items-center space-x-3 px-4 py-2.5 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-xs font-semibold transition-all duration-200"
-          >
-            <Download className="w-4 h-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
-            <span>Instalar App</span>
-          </button>
+          {pwaState.shouldShowInstallButton && (
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="w-full flex items-center space-x-3 px-4 py-2.5 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-xs font-semibold transition-all duration-200"
+            >
+              <Download className="w-4 h-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
+              <span>{pwaState.canNativeInstall ? 'Instalar App (1 clic)' : 'Instalar App'}</span>
+            </button>
+          )}
 
           {/* Botón de Logout / Login */}
           {profile ? (
@@ -238,14 +236,17 @@ export default function Layout({ children }) {
         </div>
 
         <div className="flex items-center space-x-1 shrink-0">
-          <button
-            onClick={handleInstallClick}
-            className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-lg transition-colors flex items-center space-x-1 border border-indigo-500/20 px-2"
-            title="Instalar App"
-          >
-            <Download className="w-4 h-4" />
-            <span className="text-xs font-bold font-display">Instalar</span>
-          </button>
+          {pwaState.shouldShowInstallButton && (
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-lg transition-colors flex items-center space-x-1 border border-indigo-500/20 px-2"
+              title={pwaState.canNativeInstall ? 'Instalar App en 1 clic' : 'Instalar App'}
+            >
+              <Download className="w-4 h-4" />
+              <span className="text-xs font-bold font-display">Instalar</span>
+            </button>
+          )}
 
           {profile && (
             <Link
@@ -375,14 +376,16 @@ export default function Layout({ children }) {
                 <span>Privacidad (Ley 21.719)</span>
               </Link>
 
-              <button
-                type="button"
-                onClick={handleInstallClick}
-                className="w-full flex items-center space-x-3 px-4 py-2 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-xs font-semibold transition-all duration-200"
-              >
-                <Download className="w-4 h-4" />
-                <span>Instalar App</span>
-              </button>
+              {pwaState.shouldShowInstallButton && (
+                <button
+                  type="button"
+                  onClick={handleInstallClick}
+                  className="w-full flex items-center space-x-3 px-4 py-2 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/30 rounded-xl text-xs font-semibold transition-all duration-200"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{pwaState.canNativeInstall ? 'Instalar App (1 clic)' : 'Instalar App'}</span>
+                </button>
+              )}
 
               {/* Logout / Login */}
               {profile ? (
@@ -416,60 +419,14 @@ export default function Layout({ children }) {
         </div>
       </main>
 
-      {/* 4. MODAL GUÍA DE INSTALACIÓN PWA */}
-      {showInstallModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl relative space-y-5">
-            <button
-              onClick={() => setShowInstallModal(false)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-full transition-all"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center space-x-3">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                <Download className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold font-display text-slate-900 dark:text-white">Instalar {churchSettings?.name || 'Vida Nueva'} App</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Agrega la app a tu pantalla de inicio para acceso rápido.</p>
-              </div>
-            </div>
-
-            <div className="space-y-4 pt-1">
-              {/* Opción iPhone / iPad */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center space-x-2 font-bold text-xs text-slate-900 dark:text-white">
-                  <span>📱 En iPhone / iPad (Safari)</span>
-                </div>
-                <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal pl-4">
-                  <li>Toca el botón <strong>Compartir</strong> en la barra inferior de Safari.</li>
-                  <li>Desplázate hacia abajo y selecciona <strong>"Agregar a inicio"</strong>.</li>
-                </ol>
-              </div>
-
-              {/* Opción Android / Chrome */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center space-x-2 font-bold text-xs text-slate-900 dark:text-white">
-                  <span>🤖 En Android (Chrome / Navegadores)</span>
-                </div>
-                <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal pl-4">
-                  <li>Toca los <strong>3 puntos del menú</strong> (esquina superior derecha).</li>
-                  <li>Selecciona <strong>"Instalar aplicación"</strong> o <strong>"Agregar a pantalla principal"</strong>.</li>
-                </ol>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setShowInstallModal(false)}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition-all text-xs font-display shadow-lg shadow-indigo-900/30"
-            >
-              Entendido
-            </button>
-          </div>
-        </div>
-      )}
+      {/* 4. MODAL GUÍA INTELIGENTE DE INSTALACIÓN PWA */}
+      <InstallAppModal
+        open={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
+        onMarkInstalled={markAsInstalledManually}
+        churchName={churchSettings?.name}
+        env={pwaState.env}
+      />
     </div>
   )
 }
