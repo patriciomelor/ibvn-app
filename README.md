@@ -94,11 +94,14 @@ En Supabase, configura **Authentication → URL Configuration** con el dominio p
 - `http://localhost:5173/login`
 - `http://localhost:5173/reset-password`
 
-Los enlaces mágicos y de registro vuelven a `/login`; la recuperación de contraseña vuelve a `/reset-password`.
+Los enlaces mágicos vuelven a `/login` y la recuperación de contraseña vuelve a `/reset-password`.
 
-### Ajustes pastorales y eliminación de usuarios
+### Registro de cuentas sin límite SMTP y gestión de usuarios
 
-Ejecuta `database/supabase_migration_mvp14_racha_y_eliminacion_usuarios.sql` en Supabase para habilitar el ajuste de visualización de la racha. Para eliminar usuarios desde el panel pastoral, configura `SUPABASE_SERVICE_ROLE_KEY` en las variables de entorno del servidor de Vercel; nunca la expongas como una variable `VITE_`.
+- El registro de cuentas usa el endpoint serverless `/api/register` con `SUPABASE_SERVICE_ROLE_KEY` para confirmar cuentas automáticamente sin consumir el límite de 2 correos/hora del SMTP por defecto de Supabase, e inicia sesión de inmediato.
+- Ejecuta `database/supabase_migration_mvp14_racha_y_eliminacion_usuarios.sql` en Supabase para habilitar el ajuste de visualización de la racha.
+- Configura `SUPABASE_SERVICE_ROLE_KEY` en las variables de entorno del servidor de Vercel (requerida para `/api/register` y `/api/delete-user`); nunca la expongas como una variable `VITE_`.
+- Opcional: si muchos usuarios utilizan **enlace mágico** o **recuperación de contraseña**, configura un servidor **SMTP personalizado** (por ejemplo, Resend o Brevo) en Supabase (`Authentication → SMTP Settings`) para evitar el límite de 2 correos/hora en esos correos.
 
 ---
 
