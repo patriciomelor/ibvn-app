@@ -7,14 +7,16 @@ import PaletteSelectorModal from './PaletteSelectorModal'
 import InstallAppModal from './InstallAppModal'
 import { OPEN_PALETTE_MODAL_EVENT } from '../lib/theme'
 import { getPwaState, subscribePwaState, triggerNativeInstall, markAsInstalledManually } from '../lib/pwa'
+import { isPwaNotificationsEnabled, showLocalPwaNotification, markNotificationSeen, getLastSeenNotificationId } from '../lib/pwaNotifications'
 import { getSidebarRoleLabel } from '../lib/roles'
+import { supabase } from '../supabaseClient'
 import defaultLogo from '../assets/logo-ibvn.png'
 
 // Módulos ocultos del front (backend se mantiene intacto)
-const HIDDEN_MODULES = ['misiones', 'escuela', 'deportes']
+const HIDDEN_MODULES = ['misiones', 'escuela']
 
 export default function Layout({ children }) {
-  const { profile, logout, isPastorAdmin, moduleVisibility, churchSettings } = useAuth()
+  const { user, profile, logout, isPastorAdmin, moduleVisibility, churchSettings } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [pwaState, setPwaState] = useState(() => getPwaState())
@@ -24,6 +26,69 @@ export default function Layout({ children }) {
   useEffect(() => {
     return subscribePwaState(setPwaState)
   }, [])
+
+  // Suscripción en tiempo real para notificaciones PWA cuando se publican nuevas actividades
+  useEffect(() => {
+    if (!user) return
+
+    let active = true
+    const checkLatestNotification = async () => {
+      if (!isPwaNotificationsEnabled()) return
+      try {
+        const { data } = await supabase
+          .from('app_notifications')
+          .select('id, title, body, url, created_at')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (!active || !data?.id) return
+        const lastSeen = getLastSeenNotificationId()
+        const ageMs = Date.now() - new Date(data.created_at).getTime()
+        if (lastSeen && lastSeen !== data.id && ageMs < 24 * 60 * 60 * 1000) {
+          markNotificationSeen(data.id)
+          showLocalPwaNotification({
+            title: data.title,
+            body: data.body,
+            url: data.url || '/deportes',
+            tag: `ibvn-notif-${data.id}`
+          })
+        } else if (!lastSeen) {
+          markNotificationSeen(data.id)
+        }
+      } catch {
+        // Ignorar si la tabla app_notifications aún no fue creada por migración mvp17
+      }
+    }
+
+    checkLatestNotification()
+
+    const channel = supabase
+      .channel('ibvn-app-notifications')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'app_notifications' },
+        (payload) => {
+          const item = payload?.new
+          if (!item?.id) return
+          markNotificationSeen(item.id)
+          if (isPwaNotificationsEnabled()) {
+            showLocalPwaNotification({
+              title: item.title,
+              body: item.body,
+              url: item.url || '/deportes',
+              tag: `ibvn-notif-${item.id}`
+            })
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      active = false
+      supabase.removeChannel(channel)
+    }
+  }, [user])
 
   // Cerrar menú al cambiar de ruta
   useEffect(() => {
@@ -47,26 +112,22 @@ export default function Layout({ children }) {
   }
 
   const allNavItems = [
-    { path: '/', label: 'Devocional', icon: BookOpen },
-    { path: '/archive', label: 'Historial', icon: History },
-    { path: '/misiones', label: 'Misiones', icon: Globe },
-    { path: '/escuela', label: 'Escuela', icon: Award },
-    { path: '/deportes', label: 'Actividades', icon: Activity },
-    { path: '/recursos', label: 'Recursos', icon: FileText },
-    { path: '/calendario', label: 'Calendario', icon: CalendarIcon },
+    { path: '/', moduleKey: 'devocional', label: 'Devocional', icon: BookOpen },
+    { path: '/archive', moduleKey: 'archive', label: 'Historial', icon: History },
+    { path: '/misiones', moduleKey: 'misiones', label: 'Misiones', icon: Globe },
+    { path: '/escuela', moduleKey: 'escuela', label: 'Escuela', icon: Award },
+    { path: '/actividades', moduleKey: 'deportes', label: 'Actividades', icon: Activity },
+    { path: '/recursos', moduleKey: 'recursos', label: 'Recursos', icon: FileText },
+    { path: '/calendario', moduleKey: 'calendario', label: 'Calendario', icon: CalendarIcon },
   ]
 
   // Filtrar módulos ocultos
-  const navItems = allNavItems.filter(item => {
-    const key = item.path === '/' ? 'devocional' : item.path.slice(1)
-    return !HIDDEN_MODULES.includes(key)
-  })
+  const navItems = allNavItems.filter(item => !HIDDEN_MODULES.includes(item.moduleKey))
 
   // Filtrar ítems de navegación según estado de autenticación y configuraciones de visibilidad
   const visibleNavItems = navItems.filter(item => {
     if (!profile) {
-      const key = item.path === '/' ? 'devocional' : item.path.slice(1)
-      return moduleVisibility && moduleVisibility[key] === true
+      return moduleVisibility && moduleVisibility[item.moduleKey] === true
     }
     return true
   })
@@ -103,6 +164,9 @@ export default function Layout({ children }) {
   const isActive = (path) => {
     if (path === '/') {
       return location.pathname === '/'
+    }
+    if (path === '/actividades') {
+      return location.pathname.startsWith('/actividades') || location.pathname.startsWith('/deportes')
     }
     return location.pathname.startsWith(path)
   }
