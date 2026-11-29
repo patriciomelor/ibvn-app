@@ -54,11 +54,10 @@ export default function Deportes() {
     return () => window.removeEventListener(PWA_NOTIFY_CHANGE_EVENT, syncPwa)
   }, [])
 
-  // Cargar actividades y sus inscripciones
-  const loadActivitiesData = async () => {
-    const { data, error } = await supabase
-      .from('sports_activities')
-      .select(`
+  // Cargar actividades y sus inscripciones (solo incluir datos de contacto de participantes para líderes/pastores)
+  const loadActivitiesData = async (includeParticipantProfiles) => {
+    const selectClause = includeParticipantProfiles
+      ? `
         *,
         sports_registrations (
           id,
@@ -71,7 +70,18 @@ export default function Deportes() {
             rol
           )
         )
-      `)
+      `
+      : `
+        *,
+        sports_registrations (
+          id,
+          user_id
+        )
+      `
+
+    const { data, error } = await supabase
+      .from('sports_activities')
+      .select(selectClause)
       .order('datetime', { ascending: true })
 
     if (error) throw error
@@ -82,7 +92,7 @@ export default function Deportes() {
     try {
       setLoading(true)
       setErrorMessage('')
-      const data = await loadActivitiesData()
+      const data = await loadActivitiesData(isLider)
       setActivities(data)
     } catch (err) {
       console.error('Error fetching activities:', err.message)
@@ -94,7 +104,7 @@ export default function Deportes() {
 
   useEffect(() => {
     let active = true
-    loadActivitiesData()
+    loadActivitiesData(isLider)
       .then((data) => {
         if (!active) return
         setActivities(data)
@@ -112,7 +122,7 @@ export default function Deportes() {
     return () => {
       active = false
     }
-  }, [user])
+  }, [user, isLider])
 
   const handleEnablePwaAlerts = async () => {
     setErrorMessage('')

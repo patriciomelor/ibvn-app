@@ -3943,19 +3943,36 @@ export default function Admin() {
 
             <div className="space-y-3">
               {[
-                { key: 'devocional', label: 'Devocional Diario', desc: 'Permite leer el texto y reflexión diaria a visitantes sin iniciar sesión. El diario personal seguirá requiriendo login.' },
-                { key: 'archive', label: 'Historial de Devocionales', desc: 'Permite consultar predicas y reflexiones de semanas anteriores a cualquier visitante.' },
-                { key: 'recursos', label: 'Biblioteca de Recursos', desc: 'Permite descargar manuales de apoyo doctrinal y kits de estudio libremente.' },
-                { key: 'calendario', label: 'Calendario Oficial', desc: 'Permite visualizar el calendario de eventos y actividades sin iniciar sesión.' },
+                { key: 'devocional', label: 'Devocional Diario', available: true, desc: 'Permite leer el texto y reflexión diaria a visitantes sin iniciar sesión. El diario personal seguirá requiriendo login.' },
+                { key: 'archive', label: 'Historial de Devocionales', available: true, desc: 'Permite consultar predicas y reflexiones de semanas anteriores a cualquier visitante.' },
+                { key: 'deportes', label: 'Actividades', available: true, desc: 'Permite ver las actividades de Ministerio, Deportes, Recreativo, Servicio y Evangelismo (horario, mapa y líder) a visitantes o solo miembros. Para inscribirse se requiere iniciar sesión.' },
+                { key: 'recursos', label: 'Biblioteca de Recursos', available: true, desc: 'Permite descargar manuales de apoyo doctrinal y kits de estudio libremente.' },
+                { key: 'calendario', label: 'Calendario Oficial', available: true, desc: 'Permite visualizar el calendario de eventos y actividades sin iniciar sesión.' },
+                { key: 'misiones', label: 'Misiones', available: false, desc: 'Módulo de misiones y oración por pueblos. Actualmente oculto en la navegación pública de la app.' },
+                { key: 'escuela', label: 'Escuela de Líderes', available: false, desc: 'Módulo de seguimiento de discipulado y mentores. Actualmente oculto en la navegación pública de la app.' },
               ].map((mod) => {
                 const isPublic = moduleVisibility && moduleVisibility[mod.key] === true
                 return (
-                  <div key={mod.key} className="p-4 sm:p-5 bg-slate-50/80 dark:bg-slate-900/40 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700">
+                  <div
+                    key={mod.key}
+                    className={`p-4 sm:p-5 bg-slate-50/80 dark:bg-slate-900/40 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 ${
+                      !mod.available ? 'opacity-75' : ''
+                    }`}
+                  >
                     <div className="space-y-1 max-w-lg">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h4 className="font-bold text-xs text-slate-800 dark:text-slate-200">{mod.label}</h4>
-                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center space-x-1 ${isPublic ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
-                          {isPublic ? <Globe className="w-3 h-3 text-emerald-400" /> : <Lock className="w-3 h-3 text-slate-400" />}
+                        {mod.available ? (
+                          <span className="text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
+                            Disponible
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                            Oculto en menú
+                          </span>
+                        )}
+                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center space-x-1 ${isPublic ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
+                          {isPublic ? <Globe className="w-3 h-3 text-emerald-500" /> : <Lock className="w-3 h-3 text-slate-400" />}
                           <span>{isPublic ? 'Acceso Libre' : 'Solo Miembros'}</span>
                         </span>
                       </div>
