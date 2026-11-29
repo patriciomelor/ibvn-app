@@ -6,6 +6,7 @@ import { User, Phone, MapPin, Calendar, Heart, Shield, ShieldCheck, CheckCircle,
 import { applyPalette, getCurrentPaletteId, PALETTE_CHANGE_EVENT } from '../lib/theme'
 import { hasAnalyticsConsent, PRIVACY_CHANGE_EVENT, PRIVACY_POLICY_VERSION } from '../lib/privacy'
 import { setAnalyticsConsent } from '../lib/analytics'
+import { getRoleLabel } from '../lib/roles'
 import PalettePicker from '../components/PalettePicker'
 
 export default function Profile() {
@@ -782,12 +783,16 @@ export default function Profile() {
             <div className="space-y-4">
               <div className="p-3 bg-white/80 dark:bg-slate-900/60 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
                 <span className="text-slate-500 text-[10px] uppercase font-bold tracking-wider block mb-0.5">Rol en App</span>
-                <span className="text-slate-700 dark:text-slate-200 text-sm font-semibold capitalize">{profile?.rol}</span>
+                <span className="text-slate-700 dark:text-slate-200 text-sm font-semibold">{getRoleLabel(profile?.rol)}</span>
               </div>
 
               <div className="p-3 bg-white/80 dark:bg-slate-900/60 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
                 <span className="text-slate-500 text-[10px] uppercase font-bold tracking-wider block mb-0.5">Cargo Eclesiástico</span>
-                <span className="text-slate-700 dark:text-slate-200 text-sm font-semibold">{profile?.cargo || 'Miembro'}</span>
+                <span className="text-slate-700 dark:text-slate-200 text-sm font-semibold">
+                  {profile?.cargo && profile.cargo.toLowerCase() !== 'miembro'
+                    ? profile.cargo
+                    : getRoleLabel(profile?.rol)}
+                </span>
               </div>
 
               <div className="p-3 bg-white/80 dark:bg-slate-900/60 rounded-xl border border-slate-200/80 dark:border-slate-800/80">

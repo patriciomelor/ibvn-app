@@ -7,6 +7,7 @@ import PaletteSelectorModal from './PaletteSelectorModal'
 import InstallAppModal from './InstallAppModal'
 import { OPEN_PALETTE_MODAL_EVENT } from '../lib/theme'
 import { getPwaState, subscribePwaState, triggerNativeInstall, markAsInstalledManually } from '../lib/pwa'
+import { getSidebarRoleLabel } from '../lib/roles'
 import defaultLogo from '../assets/logo-ibvn.png'
 
 // Módulos ocultos del front (backend se mantiene intacto)
@@ -137,8 +138,8 @@ export default function Layout({ children }) {
           </div>
           <div className="overflow-hidden">
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{profile?.nombre || 'Invitado'}</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
-              {profile ? (profile.cargo || (profile.rol === 'pastor_admin' ? 'Pastor / Admin' : profile.rol)) : 'Navegación Pública'}
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              {getSidebarRoleLabel(profile)}
             </p>
           </div>
         </div>
@@ -331,8 +332,8 @@ export default function Layout({ children }) {
               </div>
               <div className="overflow-hidden">
                 <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{profile?.nombre || 'Invitado'}</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 capitalize">
-                  {profile ? (profile.cargo || (profile.rol === 'pastor_admin' ? 'Pastor / Admin' : profile.rol)) : 'Navegación Pública'}
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {getSidebarRoleLabel(profile)}
                 </p>
               </div>
             </div>
