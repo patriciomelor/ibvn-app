@@ -69,3 +69,30 @@ EXCEPTION
   WHEN duplicate_object THEN NULL;
   WHEN undefined_object THEN NULL;
 END $$;
+
+-- 4. VISIBILIDAD PÚBLICA / SOLO MIEMBROS PARA ACTIVIDADES (module_visibility)
+INSERT INTO public.module_visibility (module_key, label, is_public)
+VALUES ('deportes', 'Actividades', FALSE)
+ON CONFLICT (module_key) DO UPDATE SET label = 'Actividades';
+
+DROP POLICY IF EXISTS "Permitir ver actividades a usuarios autenticados" ON public.sports_activities;
+DROP POLICY IF EXISTS "Ver actividades según visibilidad pública o miembros" ON public.sports_activities;
+CREATE POLICY "Ver actividades según visibilidad pública o miembros" ON public.sports_activities
+  FOR SELECT USING (
+    auth.uid() IS NOT NULL
+    OR EXISTS (
+      SELECT 1 FROM public.module_visibility
+      WHERE module_key = 'deportes' AND is_public = TRUE
+    )
+  );
+
+DROP POLICY IF EXISTS "Permitir ver inscripciones a usuarios autenticados" ON public.sports_registrations;
+DROP POLICY IF EXISTS "Ver cupos de actividades según visibilidad" ON public.sports_registrations;
+CREATE POLICY "Ver cupos de actividades según visibilidad" ON public.sports_registrations
+  FOR SELECT USING (
+    auth.uid() IS NOT NULL
+    OR EXISTS (
+      SELECT 1 FROM public.module_visibility
+      WHERE module_key = 'deportes' AND is_public = TRUE
+    )
+  );
