@@ -156,6 +156,7 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     let activeSubscription = null
+    let currentUserId = null
 
     const initApp = async () => {
       try {
@@ -165,9 +166,11 @@ export const AuthProvider = ({ children }) => {
         ])
         const { data: { session } } = await supabase.auth.getSession()
         if (session) {
+          currentUserId = session.user.id
           setUser(session.user)
           await fetchProfile(session.user.id)
         } else {
+          currentUserId = null
           setUser(null)
           setProfile(null)
         }
@@ -176,7 +179,18 @@ export const AuthProvider = ({ children }) => {
         const { data } = supabase.auth.onAuthStateChange(
           async (event, session) => {
             if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
+              const nextUserId = session?.user?.id || null
+              const isSameUser = Boolean(currentUserId && nextUserId && currentUserId === nextUserId)
+
+              // Si es el mismo usuario regresando a la pestaña, actualizar en silencio sin desmontar formularios
+              if (isSameUser && event !== 'PASSWORD_RECOVERY') {
+                setUser((prev) => (prev?.id === session.user.id ? prev : session.user))
+                fetchProfile(session.user.id)
+                return
+              }
+
               setLoading(true)
+              currentUserId = nextUserId
               if (session) {
                 setUser(session.user)
                 await fetchProfile(session.user.id)
