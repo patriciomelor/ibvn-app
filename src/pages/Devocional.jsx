@@ -1,25 +1,33 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import defaultLogo from '../assets/logo-ibvn.png'
-import { 
-  BookOpen, 
-  Calendar, 
-  Save, 
-  Share2, 
-  CheckCircle, 
-  Loader, 
-  AlertCircle, 
-  Flame, 
-  Printer, 
-  Check, 
-  ChevronLeft, 
-  ChevronRight, 
-  Sparkles,
+import {
+  EMPTY_JOURNAL,
+  normalizeJournalEntry,
+  hasJournalContent,
+  isJournalDifferent,
+  loadDraft,
+  saveDraft,
+  clearDraft,
+  listWeekDraftsMap
+} from '../lib/devotionalDrafts'
+import {
+  BookOpen,
+  Save,
+  Share2,
+  CheckCircle,
+  Loader,
+  AlertCircle,
+  Flame,
+  Printer,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   TreePine,
-  CheckSquare,
-  Square
+  FileEdit,
+  RotateCcw
 } from 'lucide-react'
 
 // Ilustración SVG del árbol de Salmo 1:3 para la portada estilo libro de bolsillo
@@ -103,6 +111,7 @@ const TreeIllustration = ({ className = "w-48 h-48 mx-auto" }) => (
 
 export default function Devocional() {
   const { user, churchSettings } = useAuth()
+  const userId = user?.id || null
   const showDevotionalStreak = churchSettings?.show_devotional_streak !== false
   const navigate = useNavigate()
 
@@ -114,179 +123,130 @@ export default function Devocional() {
   const [errorMessage, setErrorMessage] = useState('')
 
   // Estado del diario devocional para el día activo
-  const [journal, setJournal] = useState({
-    gratitud_1: '',
-    gratitud_2: '',
-    gratitud_3: '',
-    oracion_personal: '',
-    accion_personal: '',
-    accion_completada: false,
-    apreciacion: '',
-    cambios: ''
-  })
-  
-  // Caché de diarios de la semana para mostrar checkmarks en pestañas de días
+  const [journal, setJournal] = useState(() => ({ ...EMPTY_JOURNAL }))
+
+  // Caché de diarios guardados en BD y mapa de borradores locales por día
   const [completedDaysMap, setCompletedDaysMap] = useState({})
-  
+  const [draftsMap, setDraftsMap] = useState({})
+  const [isDraftActive, setIsDraftActive] = useState(false)
+
   const [saving, setSaving] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
   const [userStats, setUserStats] = useState({ racha_actual: 0, puntos_totales: 0 })
 
   const currentDevocional = weekDevotionals[selectedIndex] || null
+  const journalRef = useRef(journal)
+  const currentDevIdRef = useRef(null)
+  const completedDaysMapRef = useRef(completedDaysMap)
 
-  // 1. Cargar devocionales de la semana actual
-  const fetchDevotionals = async () => {
-    try {
-      setLoading(true)
-      const today = new Date().toISOString().split('T')[0]
+  useEffect(() => {
+    journalRef.current = journal
+  }, [journal])
 
-      // Buscar el devocional más reciente o de hoy
-      let { data: latest, error: latestErr } = await supabase
-        .from('devocionales')
-        .select('*')
-        .lte('fecha_asignada', today)
-        .order('fecha_asignada', { ascending: false })
-        .limit(1)
-        .maybeSingle()
+  useEffect(() => {
+    currentDevIdRef.current = currentDevocional?.id || null
+  }, [currentDevocional?.id])
 
-      if (!latest) {
-        // Fallback a cualquier devocional si aún no hay fecha_asignada
-        const fallback = await supabase
-          .from('devocionales')
-          .select('*')
-          .order('published_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        latest = fallback.data
-      }
+  useEffect(() => {
+    completedDaysMapRef.current = completedDaysMap
+  }, [completedDaysMap])
 
-      if (latestErr && !latest) throw latestErr
+  // Persistir borrador del día actual si tiene cambios sin guardar
+  const persistDraftForDay = (devId, nextJournal) => {
+    if (!devId) return
+    const savedEntry = completedDaysMapRef.current[devId] || null
+    const differsFromSaved = isJournalDifferent(nextJournal, savedEntry)
+    const hasContent = hasJournalContent(nextJournal)
 
-      if (latest) {
-        let weekList = []
-        // Si tiene semana asignada, traer todos los devocionales de esa semana
-        if (latest.semana) {
-          const { data: weekData, error: weekErr } = await supabase
-            .from('devocionales')
-            .select('*')
-            .eq('semana', latest.semana)
-            .order('dia_numero', { ascending: true })
-            .order('fecha_asignada', { ascending: true })
-
-          if (!weekErr && weekData && weekData.length > 0) {
-            weekList = weekData
-          }
-        }
-
-        // Si no se encontró lista completa por semana, usar al menos el devocional obtenido
-        if (weekList.length === 0) {
-          weekList = [latest]
-        }
-
-        setWeekDevotionals(weekList)
-
-        // Determinar índice inicial: coincidir con el día de hoy si está presente
-        const todayIdx = weekList.findIndex(d => d.fecha_asignada === today)
-        if (todayIdx !== -1) {
-          setSelectedIndex(todayIdx)
-          setActiveTab('day')
-        } else {
-          setSelectedIndex(0)
-          setActiveTab('day')
-        }
-
-        // Cargar diarios para saber qué días completó el usuario
-        if (user) {
-          await fetchWeeklyJournals(weekList.map(d => d.id))
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching devocionales:', err.message)
-      setErrorMessage('No se pudo cargar el devocional de la semana.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // 2. Cargar entradas del diario para todos los devocionales de la semana
-  const fetchWeeklyJournals = async (devocionalIds) => {
-    if (!user || !devocionalIds || devocionalIds.length === 0) return
-    try {
-      const { data, error } = await supabase
-        .from('devotional_journal')
-        .select('*')
-        .eq('user_id', user.id)
-        .in('devocional_id', devocionalIds)
-
-      if (error) throw error
-
-      const map = {}
-      if (data) {
-        data.forEach(entry => {
-          map[entry.devocional_id] = entry
-        })
-      }
-      setCompletedDaysMap(map)
-
-      // Cargar el diario del día actualmente seleccionado
-      const curId = weekDevotionals[selectedIndex]?.id || devocionalIds[selectedIndex]
-      if (curId && map[curId]) {
-        populateJournalState(map[curId])
-      }
-    } catch (err) {
-      console.error('Error fetching weekly journals:', err)
-    }
-  }
-
-  // Cargar estado de journal al cambiar de día
-  const populateJournalState = (entry) => {
-    if (!entry) {
-      setJournal({
-        gratitud_1: '',
-        gratitud_2: '',
-        gratitud_3: '',
-        oracion_personal: '',
-        accion_personal: '',
-        accion_completada: false,
-        apreciacion: '',
-        cambios: ''
+    if (differsFromSaved && (hasContent || Boolean(savedEntry))) {
+      const stored = saveDraft(userId, devId, nextJournal)
+      setDraftsMap((prev) => ({ ...prev, [devId]: stored || nextJournal }))
+      setIsDraftActive(true)
+    } else {
+      clearDraft(userId, devId)
+      setDraftsMap((prev) => {
+        if (!prev[devId]) return prev
+        const next = { ...prev }
+        delete next[devId]
+        return next
       })
+      setIsDraftActive(false)
+    }
+  }
+
+  // Cargar el formulario para un día específico (prioridad: borrador local > guardado en BD > vacío)
+  const loadJournalForDay = (devId, savedMap = completedDaysMapRef.current) => {
+    if (!devId) {
+      const empty = { ...EMPTY_JOURNAL }
+      journalRef.current = empty
+      setJournal(empty)
+      setIsDraftActive(false)
       return
     }
 
-    // Si tiene campos nuevos de gratitud
-    let g1 = entry.gratitud_1 || ''
-    let g2 = entry.gratitud_2 || ''
-    let g3 = entry.gratitud_3 || ''
+    const savedEntry = savedMap[devId] || null
+    const draft = loadDraft(userId, devId)
 
-    // Si no estaban los nuevos campos pero hay apreciación con formato '1. ... \n 2. ...'
-    if (!g1 && !g2 && !g3 && entry.apreciacion) {
-      const lines = entry.apreciacion.split('\n')
-      g1 = lines[0]?.replace(/^[0-9]\.\s*/, '') || ''
-      g2 = lines[1]?.replace(/^[0-9]\.\s*/, '') || ''
-      g3 = lines[2]?.replace(/^[0-9]\.\s*/, '') || ''
+    if (draft && isJournalDifferent(draft, savedEntry)) {
+      const normalized = normalizeJournalEntry(draft)
+      journalRef.current = normalized
+      setJournal(normalized)
+      setIsDraftActive(true)
+    } else {
+      const normalized = normalizeJournalEntry(savedEntry)
+      journalRef.current = normalized
+      setJournal(normalized)
+      setIsDraftActive(false)
     }
+  }
 
-    setJournal({
-      gratitud_1: g1,
-      gratitud_2: g2,
-      gratitud_3: g3,
-      oracion_personal: entry.oracion_personal || '',
-      accion_personal: entry.accion_personal || '',
-      accion_completada: !!entry.accion_completada || (entry.cambios?.includes('Acción') || false),
-      apreciacion: entry.apreciacion || '',
-      cambios: entry.cambios || ''
+  // Cambiar de día preservando borradores y sincronizando el formulario
+  const selectDay = (idx) => {
+    if (idx < 0 || idx >= weekDevotionals.length) return
+    const targetDev = weekDevotionals[idx]
+    currentDevIdRef.current = targetDev?.id || null
+    setSelectedIndex(idx)
+    setActiveTab('day')
+    setSaveSuccess(false)
+    setErrorMessage('')
+    loadJournalForDay(targetDev?.id)
+  }
+
+  // Actualizar un campo del diario y guardar borrador al instante
+  const updateJournalField = (field, value) => {
+    setSaveSuccess(false)
+    setErrorMessage('')
+    const next = { ...journalRef.current, [field]: value }
+    journalRef.current = next
+    setJournal(next)
+    if (currentDevIdRef.current) {
+      persistDraftForDay(currentDevIdRef.current, next)
+    }
+  }
+
+  // Descartar borrador local y volver al último estado guardado en BD
+  const handleDiscardDraft = () => {
+    if (!currentDevocional?.id) return
+    clearDraft(userId, currentDevocional.id)
+    setDraftsMap((prev) => {
+      const next = { ...prev }
+      delete next[currentDevocional.id]
+      return next
     })
+    const restored = normalizeJournalEntry(completedDaysMap[currentDevocional.id])
+    journalRef.current = restored
+    setJournal(restored)
+    setIsDraftActive(false)
   }
 
   // Cargar estadísticas del perfil (racha y puntos)
-  const fetchUserStats = async () => {
-    if (!user) return
+  const fetchUserStats = async (uid) => {
+    if (!uid) return
     try {
       const { data, error } = await supabase
         .from('profiles')
         .select('racha_actual, puntos_totales')
-        .eq('id', user.id)
+        .eq('id', uid)
         .maybeSingle()
 
       if (data && !error) {
@@ -300,79 +260,290 @@ export default function Devocional() {
     }
   }
 
+  // 1. Cargar devocionales de la semana actual + diarios guardados + borradores + racha
   useEffect(() => {
-    fetchDevotionals()
-    if (user) fetchUserStats()
-  }, [user])
+    let active = true
 
-  // Actualizar el diario cuando se cambie de día seleccionado
-  useEffect(() => {
-    if (currentDevocional && completedDaysMap[currentDevocional.id]) {
-      populateJournalState(completedDaysMap[currentDevocional.id])
-    } else {
-      populateJournalState(null)
+    const loadWeekAndJournals = async () => {
+      try {
+        setLoading(true)
+        const today = new Date().toISOString().split('T')[0]
+
+        let { data: latest, error: latestErr } = await supabase
+          .from('devocionales')
+          .select('*')
+          .lte('fecha_asignada', today)
+          .order('fecha_asignada', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (!latest) {
+          const fallback = await supabase
+            .from('devocionales')
+            .select('*')
+            .order('published_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+          latest = fallback.data
+        }
+
+        if (latestErr && !latest) throw latestErr
+        if (!active) return
+
+        if (latest) {
+          let weekList = []
+          if (latest.semana) {
+            const { data: weekData, error: weekErr } = await supabase
+              .from('devocionales')
+              .select('*')
+              .eq('semana', latest.semana)
+              .order('dia_numero', { ascending: true })
+              .order('fecha_asignada', { ascending: true })
+
+            if (!weekErr && weekData && weekData.length > 0) {
+              weekList = weekData
+            }
+          }
+
+          if (weekList.length === 0) {
+            weekList = [latest]
+          }
+
+          const todayIdx = weekList.findIndex((d) => d.fecha_asignada === today)
+          const initialIndex = todayIdx !== -1 ? todayIdx : 0
+          const devIds = weekList.map((d) => d.id)
+
+          // Cargar diarios guardados y estadísticas del usuario ANTES de renderizar el día activo
+          const savedMap = {}
+          let fetchedStats = null
+          if (userId && devIds.length > 0) {
+            const [journalRes, statsRes] = await Promise.all([
+              supabase
+                .from('devotional_journal')
+                .select('*')
+                .eq('user_id', userId)
+                .in('devocional_id', devIds),
+              supabase
+                .from('profiles')
+                .select('racha_actual, puntos_totales')
+                .eq('id', userId)
+                .maybeSingle()
+            ])
+
+            if (!journalRes.error && journalRes.data) {
+              journalRes.data.forEach((entry) => {
+                savedMap[entry.devocional_id] = entry
+              })
+            }
+
+            if (!statsRes.error && statsRes.data) {
+              fetchedStats = {
+                racha_actual: statsRes.data.racha_actual || 0,
+                puntos_totales: statsRes.data.puntos_totales || 0
+              }
+            }
+          }
+
+          // Cargar borradores locales para toda la semana
+          const localDrafts = listWeekDraftsMap(userId, devIds)
+          // Limpiar borradores idénticos a lo ya guardado en BD
+          Object.keys(localDrafts).forEach((idKey) => {
+            if (!isJournalDifferent(localDrafts[idKey], savedMap[idKey])) {
+              clearDraft(userId, idKey)
+              delete localDrafts[idKey]
+            }
+          })
+
+          if (!active) return
+          const initialDevId = weekList[initialIndex]?.id || null
+          completedDaysMapRef.current = savedMap
+          currentDevIdRef.current = initialDevId
+
+          setWeekDevotionals(weekList)
+          setCompletedDaysMap(savedMap)
+          setDraftsMap(localDrafts)
+          if (fetchedStats) setUserStats(fetchedStats)
+          setSelectedIndex(initialIndex)
+          setActiveTab('day')
+
+          const initialSaved = initialDevId ? (savedMap[initialDevId] || null) : null
+          const initialDraft = initialDevId ? localDrafts[initialDevId] : null
+          if (initialDraft && isJournalDifferent(initialDraft, initialSaved)) {
+            const normalized = normalizeJournalEntry(initialDraft)
+            journalRef.current = normalized
+            setJournal(normalized)
+            setIsDraftActive(true)
+          } else {
+            const normalized = normalizeJournalEntry(initialSaved)
+            journalRef.current = normalized
+            setJournal(normalized)
+            setIsDraftActive(false)
+          }
+        }
+      } catch (err) {
+        if (!active) return
+        console.error('Error fetching devocionales:', err.message)
+        setErrorMessage('No se pudo cargar el devocional de la semana.')
+      } finally {
+        if (active) setLoading(false)
+      }
     }
-  }, [selectedIndex, weekDevotionals])
 
-  // Guardar diario y actualizar racha
+    loadWeekAndJournals()
+
+    return () => {
+      active = false
+    }
+  }, [userId])
+
+  // Guardar borrador automáticamente al cambiar de pestaña del navegador o salir de la vista
+  useEffect(() => {
+    const flushCurrentDraft = () => {
+      const devId = currentDevIdRef.current
+      if (!devId) return
+      const current = journalRef.current
+      const savedEntry = completedDaysMapRef.current[devId] || null
+      if (isJournalDifferent(current, savedEntry) && (hasJournalContent(current) || Boolean(savedEntry))) {
+        saveDraft(userId, devId, current)
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushCurrentDraft()
+      }
+    }
+
+    window.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pagehide', flushCurrentDraft)
+    window.addEventListener('beforeunload', flushCurrentDraft)
+
+    return () => {
+      flushCurrentDraft()
+      window.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pagehide', flushCurrentDraft)
+      window.removeEventListener('beforeunload', flushCurrentDraft)
+    }
+  }, [userId])
+
+  // Guardar diario en Supabase con respaldo ante conflictos de RPC o columnas
   const handleSaveJournal = async (e) => {
     if (e) e.preventDefault()
-    if (!user || !currentDevocional) return
+    if (!userId || !currentDevocional) return
 
     setSaving(true)
     setSaveSuccess(false)
     setErrorMessage('')
 
     try {
-      // Concatenar gratitudes para apreciacion (compatibilidad con apps previas)
       const apreciacionComp = [
         journal.gratitud_1 ? `1. ${journal.gratitud_1}` : '',
         journal.gratitud_2 ? `2. ${journal.gratitud_2}` : '',
         journal.gratitud_3 ? `3. ${journal.gratitud_3}` : ''
-      ].filter(Boolean).join('\n') || journal.apreciacion
+      ].filter(Boolean).join('\n') || journal.apreciacion || ''
 
-      const cambiosComp = journal.accion_completada ? 'Acción diaria realizada' : journal.cambios
+      const cambiosParts = []
+      if (journal.accion_personal?.trim()) {
+        cambiosParts.push(`Acción: ${journal.accion_personal.trim()}`)
+      }
+      if (journal.accion_completada) {
+        cambiosParts.push('Acción diaria realizada')
+      }
+      const cambiosComp = cambiosParts.join(' | ') || journal.cambios || ''
 
-      // Llamar al RPC completar_devocional
-      const { error } = await supabase.rpc('completar_devocional', {
+      // Intento 1: RPC completo (guarda respuestas + actualiza racha y puntos)
+      let savedViaRpc = false
+      const { error: rpcError } = await supabase.rpc('completar_devocional', {
         p_devocional_id: currentDevocional.id,
         p_apreciacion: apreciacionComp,
         p_cambios: cambiosComp,
-        p_oracion_personal: journal.oracion_personal,
-        p_gratitud_1: journal.gratitud_1,
-        p_gratitud_2: journal.gratitud_2,
-        p_gratitud_3: journal.gratitud_3,
-        p_accion_personal: journal.accion_personal,
-        p_accion_completada: journal.accion_completada
+        p_oracion_personal: journal.oracion_personal || '',
+        p_gratitud_1: journal.gratitud_1 || '',
+        p_gratitud_2: journal.gratitud_2 || '',
+        p_gratitud_3: journal.gratitud_3 || '',
+        p_accion_personal: journal.accion_personal || '',
+        p_accion_completada: Boolean(journal.accion_completada)
       })
 
-      if (error) {
-        // Si el RPC falla por firma de parámetros antigua en Supabase, intentar con firma base
-        console.warn('Fallback a RPC base:', error.message)
-        const fallback = await supabase.rpc('completar_devocional', {
-          p_devocional_id: currentDevocional.id,
-          p_apreciacion: apreciacionComp || 'Completado',
-          p_cambios: cambiosComp || 'Completado',
-          p_oracion_personal: journal.oracion_personal || 'Completado'
-        })
-        if (fallback.error) throw fallback.error
+      if (!rpcError) {
+        savedViaRpc = true
+      } else {
+        console.warn('RPC completar_devocional falló, usando upsert directo en devotional_journal:', rpcError.message)
+
+        // Intento 2: Upsert directo con todas las columnas modernas (inmune a sobrecargas PGRST203 del RPC)
+        const fullRow = {
+          user_id: userId,
+          devocional_id: currentDevocional.id,
+          apreciacion: apreciacionComp,
+          cambios: cambiosComp,
+          oracion_personal: journal.oracion_personal || '',
+          gratitud_1: journal.gratitud_1 || '',
+          gratitud_2: journal.gratitud_2 || '',
+          gratitud_3: journal.gratitud_3 || '',
+          accion_personal: journal.accion_personal || '',
+          accion_completada: Boolean(journal.accion_completada)
+        }
+
+        const { error: upsertFullError } = await supabase
+          .from('devotional_journal')
+          .upsert(fullRow, { onConflict: 'user_id,devocional_id' })
+
+        if (upsertFullError) {
+          console.warn('Upsert completo falló, usando esquema base compatible:', upsertFullError.message)
+          // Intento 3: Upsert con columnas base (si mvp12/mvp15 aún no agregaron columnas nuevas)
+          const baseRow = {
+            user_id: userId,
+            devocional_id: currentDevocional.id,
+            apreciacion: apreciacionComp,
+            cambios: cambiosComp,
+            oracion_personal: journal.oracion_personal || ''
+          }
+          const { error: upsertBaseError } = await supabase
+            .from('devotional_journal')
+            .upsert(baseRow, { onConflict: 'user_id,devocional_id' })
+
+          if (upsertBaseError) throw upsertBaseError
+        }
       }
 
-      // Actualizar mapa local de días completados
-      setCompletedDaysMap(prev => ({
+      const savedSnapshot = {
+        ...journal,
+        apreciacion: apreciacionComp,
+        cambios: cambiosComp,
+        devocional_id: currentDevocional.id,
+        user_id: userId
+      }
+
+      // Limpiar borrador local porque ya quedó persistido en la base de datos
+      clearDraft(userId, currentDevocional.id)
+      setDraftsMap((prev) => {
+        if (!prev[currentDevocional.id]) return prev
+        const next = { ...prev }
+        delete next[currentDevocional.id]
+        return next
+      })
+      setIsDraftActive(false)
+
+      // Actualizar caché local de días guardados
+      completedDaysMapRef.current = {
+        ...completedDaysMapRef.current,
+        [currentDevocional.id]: savedSnapshot
+      }
+      setCompletedDaysMap((prev) => ({
         ...prev,
-        [currentDevocional.id]: {
-          ...journal,
-          devocional_id: currentDevocional.id
-        }
+        [currentDevocional.id]: savedSnapshot
       }))
 
-      await fetchUserStats()
+      if (savedViaRpc) {
+        await fetchUserStats(userId)
+      }
       setSaveSuccess(true)
       setTimeout(() => setSaveSuccess(false), 3500)
     } catch (err) {
       console.error('Error saving journal:', err.message)
-      setErrorMessage('No se pudo guardar la reflexión. Inténtalo de nuevo.')
+      // Mantener el borrador intacto para que nunca se pierda lo escrito
+      persistDraftForDay(currentDevocional.id, journal)
+      setErrorMessage('No se pudo guardar en el servidor, pero tu borrador quedó guardado localmente. Inténtalo de nuevo.')
     } finally {
       setSaving(false)
     }
@@ -517,7 +688,8 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
           const isSelected = activeTab === 'day' && selectedIndex === idx
           const isToday = dev.fecha_asignada === todayStr
           const isCompleted = !!completedDaysMap[dev.id]
-          const dayName = dev.dia_nombre 
+          const hasDraft = !!draftsMap[dev.id]
+          const dayName = dev.dia_nombre
             ? dev.dia_nombre.substring(0, 3).toUpperCase()
             : `DÍA`
           const dayNum = dev.dia_numero || (idx + 1)
@@ -525,27 +697,33 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
           return (
             <button
               key={dev.id || idx}
-              onClick={() => {
-                setSelectedIndex(idx)
-                setActiveTab('day')
-              }}
+              type="button"
+              onClick={() => selectDay(idx)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                 isSelected
                   ? 'bg-[#183328] text-white shadow-sm ring-2 ring-emerald-500/30'
                   : 'bg-white/80 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
               }`}
+              title={hasDraft ? 'Tiene borrador sin guardar' : isCompleted ? 'Reflexión guardada' : undefined}
             >
               <span>{dayName} · {dayNum}</span>
-              
-              {/* Checkmark si fue completado */}
-              {isCompleted && (
+
+              {/* Indicador de Borrador si tiene cambios locales sin guardar */}
+              {hasDraft && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/40 text-[9px] font-extrabold uppercase tracking-wider">
+                  Borrador
+                </span>
+              )}
+
+              {/* Checkmark si fue completado y no tiene borrador pendiente */}
+              {isCompleted && !hasDraft && (
                 <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px]">
                   ✓
                 </span>
               )}
 
               {/* Indicador de "Hoy" */}
-              {isToday && !isCompleted && (
+              {isToday && !isCompleted && !hasDraft && (
                 <span className="w-2 h-2 rounded-full bg-amber-400 ring-2 ring-amber-400/30 animate-pulse"></span>
               )}
             </button>
@@ -609,10 +787,8 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
             {/* Botón para comenzar devocional */}
             <div className="pt-4 no-print">
               <button
-                onClick={() => {
-                  setActiveTab('day')
-                  setSelectedIndex(0)
-                }}
+                type="button"
+                onClick={() => selectDay(0)}
                 className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-6 py-3 rounded-2xl text-xs sm:text-sm tracking-wide transition-all shadow-lg active:scale-95 cursor-pointer inline-flex items-center gap-2"
               >
                 <span>Abrir Devocional Diario</span>
@@ -694,9 +870,10 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                         <input
                           type="text"
                           value={journal[key]}
-                          onChange={(e) => setJournal((previous) => ({ ...previous, [key]: e.target.value }))}
-                          placeholder={`Escribe tu motivo de gratitud ${num}...`}
-                          className="flex-1 min-w-0 bg-white dark:bg-slate-950/70 border-b border-dashed border-slate-300 dark:border-slate-700 px-2.5 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#e07a2c] transition-colors"
+                          onChange={(e) => updateJournalField(key, e.target.value)}
+                          disabled={!user}
+                          placeholder={user ? `Escribe tu motivo de gratitud ${num}...` : 'Inicia sesión para escribir tus motivos de gratitud'}
+                          className="flex-1 min-w-0 bg-white dark:bg-slate-950/70 border-b border-dashed border-slate-300 dark:border-slate-700 px-2.5 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#e07a2c] transition-colors disabled:opacity-60"
                         />
                       </div>
                     )
@@ -719,10 +896,10 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                   <textarea
                     rows="2"
                     value={journal.oracion_personal}
-                    onChange={(e) => setJournal({ ...journal, oracion_personal: e.target.value })}
+                    onChange={(e) => updateJournalField('oracion_personal', e.target.value)}
                     placeholder={user ? "Escribe aquí tu petición u oración guiada..." : "Inicia sesión para guardar tu oración personal"}
                     disabled={!user}
-                    className="w-full bg-white dark:bg-slate-950/70 border border-[#cfe0e6] dark:border-slate-800 rounded-xl p-3 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0e7490] leading-relaxed resize-none"
+                    className="w-full bg-white dark:bg-slate-950/70 border border-[#cfe0e6] dark:border-slate-800 rounded-xl p-3 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0e7490] leading-relaxed resize-none disabled:opacity-60"
                   />
                 </div>
               </div>
@@ -742,16 +919,16 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                   <input
                     type="text"
                     value={journal.accion_personal}
-                    onChange={(e) => setJournal({ ...journal, accion_personal: e.target.value })}
+                    onChange={(e) => updateJournalField('accion_personal', e.target.value)}
                     placeholder={user ? "Escribe tu acción concreta para hoy..." : "Inicia sesión para registrar tu acción"}
                     disabled={!user}
-                    className="w-full mb-3 bg-white dark:bg-slate-950/70 border border-[#d6e8db] dark:border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#15803d]"
+                    className="w-full mb-3 bg-white dark:bg-slate-950/70 border border-[#d6e8db] dark:border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#15803d] disabled:opacity-60"
                   />
                   <label className="flex items-center gap-3 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={journal.accion_completada}
-                      onChange={(e) => setJournal({ ...journal, accion_completada: e.target.checked })}
+                      onChange={(e) => updateJournalField('accion_completada', e.target.checked)}
                       disabled={!user}
                       className="hidden"
                     />
@@ -785,6 +962,25 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
 
           {/* MENSAJES DE GUARDADO Y BOTONES DE ACCIÓN */}
           <div className="no-print space-y-3">
+            {user && isDraftActive && (
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-900/60 text-xs">
+                <div className="flex items-center gap-2">
+                  <FileEdit className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>
+                    <strong>Borrador guardado automáticamente.</strong> Puedes cambiar de pestaña sin perder tus respuestas; presiona <strong>Guardar Reflexión</strong> para sincronizarlo en tu diario.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Descartar borrador</span>
+                </button>
+              </div>
+            )}
+
             {errorMessage && (
               <div className="flex items-center space-x-2 p-3.5 rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-xs">
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
@@ -823,8 +1019,9 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   <button
+                    type="button"
                     onClick={() => {
-                      if (selectedIndex > 0) setSelectedIndex(selectedIndex - 1)
+                      if (selectedIndex > 0) selectDay(selectedIndex - 1)
                       else setActiveTab('cover')
                     }}
                     className="flex-1 sm:flex-none flex items-center justify-center gap-1 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
@@ -834,9 +1031,10 @@ ${currentDevocional.sermon_titulo ? `Sermón: «${currentDevocional.sermon_titul
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => {
                       if (selectedIndex < weekDevotionals.length - 1) {
-                        setSelectedIndex(selectedIndex + 1)
+                        selectDay(selectedIndex + 1)
                       }
                     }}
                     disabled={selectedIndex >= weekDevotionals.length - 1}
