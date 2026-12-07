@@ -43,10 +43,10 @@ export default function Login() {
       }
 
       if (action === 'magic') {
-        await sendMagicLink(email)
+        await sendMagicLink(email.trim())
         setMessage('Te enviamos un enlace para iniciar sesión. Revisa tu correo.')
       } else {
-        await resetPassword(email)
+        await resetPassword(email.trim())
         setMessage('Te enviamos un enlace para restablecer tu contraseña. Revisa tu correo.')
       }
     } catch (err) {

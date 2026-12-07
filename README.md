@@ -95,6 +95,19 @@ En Supabase, configura **Authentication → URL Configuration** con el dominio p
 - `http://localhost:5173/reset-password`
 
 Los enlaces mágicos y de registro vuelven a `/login`; la recuperación de contraseña vuelve a `/reset-password`.
+Las contraseñas deben tener entre 8 y 12 caracteres, al menos una mayúscula y un carácter especial. Configura la política de contraseña de Supabase con estos mismos requisitos.
+
+### Envío de correos de autenticación con SendGrid
+
+Para aumentar la capacidad de envío de los correos de autenticación, configura SendGrid como SMTP personalizado en **Supabase → Authentication → SMTP Settings**:
+
+- Host: `smtp.sendgrid.net`
+- Puerto: `587` (TLS/STARTTLS)
+- Usuario: `apikey`
+- Contraseña: una API key de SendGrid con permiso de envío de correo
+- Remitente: una dirección verificada en SendGrid
+
+Verifica primero el remitente o dominio en SendGrid. Guarda la API key únicamente en la configuración SMTP de Supabase; no la incluyas en el frontend, en variables `VITE_*` ni en el repositorio. La aplicación seguirá solicitando los enlaces de recuperación y de inicio de sesión a Supabase, que los entregará mediante el SMTP configurado.
 
 ### Ajustes pastorales y eliminación de usuarios
 
