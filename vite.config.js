@@ -15,6 +15,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
+        id: '/',
         name: 'Vida Nueva App',
         short_name: 'Vida Nueva',
         description: 'Aplicación ministerial integral - Iglesia Bautista Vida Nueva',

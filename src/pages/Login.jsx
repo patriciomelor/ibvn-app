@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Lock, Mail, ShieldAlert, Eye, EyeOff } from 'lucide-react'
 import defaultLogo from '../assets/logo-ibvn.png'
+import { getAuthErrorMessage } from '../lib/authErrors'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -26,7 +27,7 @@ export default function Login() {
       navigate('/')
     } catch (err) {
       console.error(err)
-      setError('Credenciales inválidas. Verifica tu correo y contraseña.')
+      setError(getAuthErrorMessage(err, 'Credenciales inválidas. Verifica tu correo y contraseña.'))
     } finally {
       setLoading(false)
     }
@@ -51,7 +52,7 @@ export default function Login() {
       }
     } catch (err) {
       console.error(err)
-      setError(err.message || 'No se pudo enviar el correo. Inténtalo de nuevo.')
+      setError(getAuthErrorMessage(err, 'No se pudo enviar el correo. Inténtalo de nuevo.'))
     } finally {
       setEmailAction('')
     }
@@ -168,11 +169,18 @@ export default function Login() {
           </button>
         </div>
 
-        <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400">
-          ¿No tienes una cuenta?{' '}
-          <Link to="/register" className="text-indigo-400 hover:text-indigo-300 font-semibold transition-colors">
-            Regístrate aquí
-          </Link>
+        <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400 space-y-2">
+          <div>
+            ¿No tienes una cuenta?{' '}
+            <Link to="/register" className="text-indigo-500 hover:underline font-semibold transition-colors">
+              Regístrate aquí
+            </Link>
+          </div>
+          <div className="text-xs">
+            <Link to="/privacidad" className="text-slate-500 dark:text-slate-400 hover:text-indigo-500 hover:underline">
+              Política de Privacidad y Protección de Datos (Ley N° 21.719)
+            </Link>
+          </div>
         </div>
       </div>
     </div>

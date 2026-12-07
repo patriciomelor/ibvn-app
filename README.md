@@ -109,9 +109,15 @@ Para aumentar la capacidad de envío de los correos de autenticación, configura
 
 Verifica primero el remitente o dominio en SendGrid. Guarda la API key únicamente en la configuración SMTP de Supabase; no la incluyas en el frontend, en variables `VITE_*` ni en el repositorio. La aplicación seguirá solicitando los enlaces de recuperación y de inicio de sesión a Supabase, que los entregará mediante el SMTP configurado.
 
-### Ajustes pastorales y eliminación de usuarios
+### Registro de cuentas sin límite SMTP y gestión de usuarios
 
-Ejecuta `database/supabase_migration_mvp14_racha_y_eliminacion_usuarios.sql` en Supabase para habilitar el ajuste de visualización de la racha. Para eliminar usuarios desde el panel pastoral, configura `SUPABASE_SERVICE_ROLE_KEY` en las variables de entorno del servidor de Vercel; nunca la expongas como una variable `VITE_`.
+- El registro de cuentas usa el endpoint serverless `/api/register` con `SUPABASE_SERVICE_ROLE_KEY` para confirmar cuentas automáticamente sin consumir el límite de 2 correos/hora del SMTP por defecto de Supabase, e inicia sesión de inmediato.
+- Ejecuta `database/supabase_migration_mvp14_racha_y_eliminacion_usuarios.sql` en Supabase para habilitar el ajuste de visualización de la racha.
+- Configura `SUPABASE_SERVICE_ROLE_KEY` en las variables de entorno del servidor de Vercel (requerida para `/api/register`, `/api/delete-user`, `/api/my-data` y `/api/delete-my-account`); nunca la expongas como una variable `VITE_`.
+- Ejecuta `database/supabase_migration_mvp16_ley_21719_privacidad.sql` en Supabase para habilitar el registro trazable de consentimientos, la bitácora de privacidad y el refuerzo de políticas RLS (protección de teléfonos y datos personales conforme a la Ley N° 21.719 de Chile).
+- Ejecuta `database/supabase_migration_mvp17_actividades_mapa_notificaciones.sql` en Supabase para habilitar categorías de actividades, localidad/dirección/comuna, coordenadas en mapa, líder responsable y notificaciones PWA en vivo (`app_notifications`).
+- Ejecuta `database/supabase_migration_mvp18_fix_devocional_journal.sql` en Supabase para limpiar sobrecargas antiguas de `completar_devocional` (`PGRST203`) y garantizar el guardado completo de gratitud, oración y acción diaria.
+- Opcional: si muchos usuarios utilizan **enlace mágico** o **recuperación de contraseña**, configura un servidor **SMTP personalizado** (por ejemplo, Resend o Brevo) en Supabase (`Authentication → SMTP Settings`) para evitar el límite de 2 correos/hora en esos correos.
 
 ---
 

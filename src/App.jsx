@@ -1,4 +1,3 @@
-import React from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
@@ -15,8 +14,10 @@ import Deportes from './pages/Deportes'
 import Recursos from './pages/Recursos'
 import Calendario from './pages/Calendario'
 import Notificaciones from './pages/Notificaciones'
+import Privacidad from './pages/Privacidad'
+import PrivacyConsentBanner from './components/PrivacyConsentBanner'
 
-const HIDDEN_MODULES = ['misiones', 'escuela', 'deportes']
+const HIDDEN_MODULES = ['misiones', 'escuela']
 
 function ProtectedRoute({ children, moduleKey, adminOnly = false }) {
   const { user, loading, isPastorAdmin, moduleVisibility } = useAuth()
@@ -73,11 +74,13 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <PrivacyConsentBanner />
         <Routes>
           {/* Rutas Públicas */}
           <Route path="/login" element={<Login />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/privacidad" element={<Privacidad />} />
 
           {/* Rutas Protegidas */}
           <Route
@@ -114,6 +117,14 @@ function App() {
           />
           <Route
             path="/deportes"
+            element={
+              <ProtectedRoute moduleKey="deportes">
+                <Deportes />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/actividades"
             element={
               <ProtectedRoute moduleKey="deportes">
                 <Deportes />

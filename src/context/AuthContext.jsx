@@ -156,6 +156,7 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     let activeSubscription = null
+    let currentUserId = null
 
     const initApp = async () => {
       try {
@@ -165,9 +166,11 @@ export const AuthProvider = ({ children }) => {
         ])
         const { data: { session } } = await supabase.auth.getSession()
         if (session) {
+          currentUserId = session.user.id
           setUser(session.user)
           await fetchProfile(session.user.id)
         } else {
+          currentUserId = null
           setUser(null)
           setProfile(null)
         }
@@ -176,7 +179,18 @@ export const AuthProvider = ({ children }) => {
         const { data } = supabase.auth.onAuthStateChange(
           (event, session) => {
             if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
+              const nextUserId = session?.user?.id || null
+              const isSameUser = Boolean(currentUserId && nextUserId && currentUserId === nextUserId)
+
+              // Si es el mismo usuario regresando a la pestaña, actualizar en silencio sin desmontar formularios
+              if (isSameUser && event !== 'PASSWORD_RECOVERY') {
+                setUser((prev) => (prev?.id === session.user.id ? prev : session.user))
+                fetchProfile(session.user.id)
+                return
+              }
+
               setLoading(true)
+              currentUserId = nextUserId
               if (session) {
                 setUser(session.user)
                 window.setTimeout(() => {
@@ -229,6 +243,9 @@ export const AuthProvider = ({ children }) => {
     let nomVal = nombre
     let telVal = tel
     let whatsappOptinVal = whatsappOptin
+    let privacyConsentVal = false
+    let isAdultOrAuthorizedVal = false
+    let privacyPolicyVersionVal = '2026-12-v1'
 
     if (typeof emailOrObj === 'object' && emailOrObj !== null) {
       emailVal = emailOrObj.email
@@ -236,24 +253,89 @@ export const AuthProvider = ({ children }) => {
       nomVal = emailOrObj.nombre
       telVal = emailOrObj.tel
       whatsappOptinVal = emailOrObj.whatsappOptin || false
+      privacyConsentVal = emailOrObj.privacyConsent === true
+      isAdultOrAuthorizedVal = emailOrObj.isAdultOrAuthorized === true
+      privacyPolicyVersionVal = emailOrObj.privacyPolicyVersion || '2026-12-v1'
     }
 
-    const { data, error } = await supabase.auth.signUp({
-      email: emailVal,
-      password: passVal,
-      options: {
-        emailRedirectTo: `${window.location.origin}/login`,
-        data: {
-          nombre: nomVal,
-          tel: telVal,
-          whatsapp_optin: whatsappOptinVal,
-          whatsapp_optin_date: whatsappOptinVal ? new Date().toISOString() : null,
-          rol: 'visita'
-        }
-      }
+    const normalizedEmail = String(emailVal || '').trim().toLowerCase()
+    const normalizedNombre = String(nomVal || '').trim()
+    const normalizedTel = String(telVal || '').trim()
+    const optin = Boolean(whatsappOptinVal)
+
+    const response = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: normalizedEmail,
+        password: passVal,
+        nombre: normalizedNombre,
+        tel: normalizedTel,
+        whatsappOptin: optin,
+        privacyConsent: privacyConsentVal,
+        isAdultOrAuthorized: isAdultOrAuthorizedVal,
+        privacyPolicyVersion: privacyPolicyVersionVal
+      })
     })
-    if (error) throw error
-    return data
+
+    const contentType = response.headers.get('content-type') || ''
+    const isJson = contentType.includes('application/json')
+    const result = isJson ? await response.json() : null
+
+    // En desarrollo local con Vite sin `vercel dev`, /api/register no está montado y devuelve HTML/404.
+    if (import.meta.env.DEV && !isJson) {
+      console.warn('Endpoint /api/register no disponible en Vite local; usando fallback supabase.auth.signUp.')
+      const nowIso = new Date().toISOString()
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password: passVal,
+        options: {
+          emailRedirectTo: `${window.location.origin}/login`,
+          data: {
+            nombre: normalizedNombre,
+            tel: normalizedTel,
+            whatsapp_optin: optin,
+            whatsapp_optin_date: optin ? nowIso : null,
+            privacy_consent: privacyConsentVal,
+            privacy_consent_date: privacyConsentVal ? nowIso : null,
+            privacy_policy_version: privacyPolicyVersionVal,
+            is_adult_or_authorized: isAdultOrAuthorizedVal,
+            rol: 'visita'
+          }
+        }
+      })
+      if (error) throw error
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('Ya existe una cuenta registrada con este correo electrónico. Intenta iniciar sesión.')
+      }
+      return {
+        ...data,
+        autoLoggedIn: Boolean(data?.session)
+      }
+    }
+
+    if (!response.ok || !result?.success) {
+      throw new Error(result?.error || 'No se pudo crear la cuenta. Inténtalo nuevamente.')
+    }
+
+    const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password: passVal
+    })
+
+    if (signInError) {
+      console.warn('Cuenta creada, pero no se pudo iniciar sesión automáticamente:', signInError.message)
+      return {
+        user: result.user || null,
+        session: null,
+        autoLoggedIn: false
+      }
+    }
+
+    return {
+      ...signInData,
+      autoLoggedIn: true
+    }
   }
 
   const login = async (email, password) => {
