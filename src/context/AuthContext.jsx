@@ -177,7 +177,7 @@ export const AuthProvider = ({ children }) => {
 
         // Registrar el listener de cambio de sesión solo después de que se carguen los ajustes
         const { data } = supabase.auth.onAuthStateChange(
-          async (event, session) => {
+          (event, session) => {
             if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
               const nextUserId = session?.user?.id || null
               const isSameUser = Boolean(currentUserId && nextUserId && currentUserId === nextUserId)
@@ -193,12 +193,14 @@ export const AuthProvider = ({ children }) => {
               currentUserId = nextUserId
               if (session) {
                 setUser(session.user)
-                await fetchProfile(session.user.id)
+                window.setTimeout(() => {
+                  fetchProfile(session.user.id).finally(() => setLoading(false))
+                }, 0)
               } else {
                 setUser(null)
                 setProfile(null)
+                setLoading(false)
               }
-              setLoading(false)
             }
           }
         )

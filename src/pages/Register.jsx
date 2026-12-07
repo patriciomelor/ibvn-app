@@ -5,6 +5,7 @@ import { Lock, Mail, User, Phone, ShieldAlert, ShieldCheck, CheckCircle, Eye, Ey
 import { sendWhatsAppMessage } from '../lib/whatsapp'
 import { getAuthErrorMessage } from '../lib/authErrors'
 import { PRIVACY_POLICY_VERSION } from '../lib/privacy'
+import { getPasswordError, getPasswordRequirements, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../lib/passwordValidation'
 
 export default function Register() {
   const [nombre, setNombre] = useState('')
@@ -33,17 +34,16 @@ export default function Register() {
     }
   }, [])
 
-  // Requisitos reactivos de contraseña
-  const hasMinLength = password.length >= 6
-  const hasNumber = /\d/.test(password)
+  const passwordRequirements = getPasswordRequirements(password)
   const passwordsMatch = Boolean(confirmPassword && password === confirmPassword)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
 
-    if (!hasMinLength) {
-      return setError('La contraseña debe tener al menos 6 caracteres.')
+    const passwordError = getPasswordError(password)
+    if (passwordError) {
+      return setError(passwordError)
     }
 
     if (password !== confirmPassword) {
@@ -193,6 +193,8 @@ export default function Register() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
+                minLength={PASSWORD_MIN_LENGTH}
+                maxLength={PASSWORD_MAX_LENGTH}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Ingresa tu contraseña"
@@ -218,6 +220,8 @@ export default function Register() {
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
                 required
+                minLength={PASSWORD_MIN_LENGTH}
+                maxLength={PASSWORD_MAX_LENGTH}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repite tu contraseña"
@@ -239,12 +243,16 @@ export default function Register() {
             <div className="p-3 bg-slate-100/80 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5 animate-fade-in">
               <p className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider mb-1">Requisitos de contraseña:</p>
               <div className="flex items-center space-x-2 text-xs">
-                <Check className={`w-3.5 h-3.5 ${hasMinLength ? 'text-emerald-500 font-bold' : 'text-slate-500'}`} />
-                <span className={hasMinLength ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-500'}>Mínimo 6 caracteres</span>
+                <Check className={`w-3.5 h-3.5 ${passwordRequirements.validLength ? 'text-emerald-400 font-bold' : 'text-slate-600'}`} />
+                <span className={passwordRequirements.validLength ? 'text-emerald-400 font-semibold' : 'text-slate-500'}>Entre 8 y 12 caracteres</span>
               </div>
               <div className="flex items-center space-x-2 text-xs">
-                <Check className={`w-3.5 h-3.5 ${hasNumber ? 'text-emerald-500 font-bold' : 'text-slate-500'}`} />
-                <span className={hasNumber ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-500'}>Incluye al menos un número (0-9)</span>
+                <Check className={`w-3.5 h-3.5 ${passwordRequirements.hasUppercase ? 'text-emerald-400 font-bold' : 'text-slate-600'}`} />
+                <span className={passwordRequirements.hasUppercase ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-500'}>Incluye al menos una mayúscula</span>
+              </div>
+              <div className="flex items-center space-x-2 text-xs">
+                <Check className={`w-3.5 h-3.5 ${passwordRequirements.hasSpecialCharacter ? 'text-emerald-400 font-bold' : 'text-slate-600'}`} />
+                <span className={passwordRequirements.hasSpecialCharacter ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-500'}>Incluye al menos un carácter especial</span>
               </div>
               <div className="flex items-center space-x-2 text-xs">
                 <Check className={`w-3.5 h-3.5 ${passwordsMatch ? 'text-emerald-500 font-bold' : 'text-slate-500'}`} />

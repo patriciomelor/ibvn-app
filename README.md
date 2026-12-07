@@ -95,6 +95,19 @@ En Supabase, configura **Authentication → URL Configuration** con el dominio p
 - `http://localhost:5173/reset-password`
 
 Los enlaces mágicos vuelven a `/login` y la recuperación de contraseña vuelve a `/reset-password`.
+Las contraseñas deben tener entre 8 y 12 caracteres, al menos una mayúscula y un carácter especial. Configura la política de contraseña de Supabase con estos mismos requisitos.
+
+### Envío de correos de autenticación con SendGrid
+
+Para aumentar la capacidad de envío de los correos de autenticación, configura SendGrid como SMTP personalizado en **Supabase → Authentication → SMTP Settings**:
+
+- Host: `smtp.sendgrid.net`
+- Puerto: `587` (TLS/STARTTLS)
+- Usuario: `apikey`
+- Contraseña: una API key de SendGrid con permiso de envío de correo
+- Remitente: una dirección verificada en SendGrid
+
+Verifica primero el remitente o dominio en SendGrid. Guarda la API key únicamente en la configuración SMTP de Supabase; no la incluyas en el frontend, en variables `VITE_*` ni en el repositorio. La aplicación seguirá solicitando los enlaces de recuperación y de inicio de sesión a Supabase, que los entregará mediante el SMTP configurado.
 
 ### Registro de cuentas sin límite SMTP y gestión de usuarios
 
@@ -104,7 +117,7 @@ Los enlaces mágicos vuelven a `/login` y la recuperación de contraseña vuelve
 - Ejecuta `database/supabase_migration_mvp16_ley_21719_privacidad.sql` en Supabase para habilitar el registro trazable de consentimientos, la bitácora de privacidad y el refuerzo de políticas RLS (protección de teléfonos y datos personales conforme a la Ley N° 21.719 de Chile).
 - Ejecuta `database/supabase_migration_mvp17_actividades_mapa_notificaciones.sql` en Supabase para habilitar categorías de actividades, localidad/dirección/comuna, coordenadas en mapa, líder responsable y notificaciones PWA en vivo (`app_notifications`).
 - Ejecuta `database/supabase_migration_mvp18_fix_devocional_journal.sql` en Supabase para limpiar sobrecargas antiguas de `completar_devocional` (`PGRST203`) y garantizar el guardado completo de gratitud, oración y acción diaria.
-- Opcional: si muchos usuarios utilizan **enlace mágico** o **recuperación de contraseña**, configura un servidor **SMTP personalizado** (por ejemplo, Resend o Brevo) en Supabase (`Authentication → SMTP Settings`) para evitar el límite de 2 correos/hora en esos correos.
+- El SMTP personalizado de SendGrid configurado arriba se usa para los correos de **enlace mágico** y **recuperación de contraseña**, que siguen siendo enviados por Supabase Auth.
 
 ---
 
